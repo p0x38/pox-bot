@@ -1,16 +1,14 @@
-from aiocache import cached
+from typing import cast
+
 from discord import Color, Embed, Interaction, app_commands
 from discord.ext import commands
-from roblox import AvatarThumbnailType, Client, UserNotFound
-from roblox.users import User
-from roblox.utilities.exceptions import (
-    BadRequest,
-    Forbidden,
-    InternalServerError,
-    TooManyRequests,
-)
 
 from ....application import PoxBot
+from ....features.roblox.client import (
+    AvatarType,
+    RobloxAPIError,
+    RobloxClient,
+)
 from ....infrastructure.logger import get_logger
 
 
@@ -23,7 +21,17 @@ class RobloxAPICog(commands.Cog):
             display_name='RobloxAPICog',
         )
         self.bot: PoxBot = bot
-        self._client = Client()
+
+        session = bot.resources.session
+
+        if session is None:
+            raise RuntimeError("ResourceManager has not been initialized.")
+
+        self._client = RobloxClient(
+            session,
+            bot.resources.cache,
+            cache_ttl=300,
+        )
 
     group = app_commands.Group(
         name='roblox',
@@ -35,50 +43,102 @@ class RobloxAPICog(commands.Cog):
         ),
     )
 
-    # auto complete for roblox usernames
+    async def _send_api_error(
+        self,
+        interaction: Interaction,
+        error: Exception,
+        locale: str,
+    ):
+        if isinstance(error, RobloxAPIError):
+            message_keys = {
+                400: "error.http.400",
+                403: "error.custom.roblox_forbidden",
+                404: "error.custom.roblox_user_not_found",
+                429: "error.http.429",
+                500: "error.http.500",
+            }
+
+            key = message_keys.get(error.status_code)
+
+            if key is not None:
+                description = self.bot.internal_translator.T(key, locale)
+            else:
+                description = self.bot.internal_translator.T(
+                    "error.exceptions.Unknown",
+                    locale,
+                    {"e": str(error)},
+                )
+        else:
+            description = self.bot.internal_translator.T(
+                "error.exceptions.Unknown",
+                locale,
+                {"e": str(error)},
+            )
+
+        self.logger.error(
+            "Roblox API operation failed: %s",
+            error,
+            exc_info=(type(error), error, error.__traceback__),
+        )
+
+        return await interaction.followup.send(
+            embed=Embed(
+                color=Color.red(),
+                description=description,
+            ),
+        )
+
     async def roblox_username_autocomplete(
         self,
         _interaction: Interaction,
         current: str,
     ) -> list[app_commands.Choice[str]]:
-        if not current:
+        if not current.strip():
             return []
 
-        choices = []
-
-        async for user in self._client.user_search(current).items(25):
-            choices.append(
-                app_commands.Choice(
-                    name=f'{user.display_name} (@{user.name})',
-                    value=user.name,
-                ),
+        try:
+            users = await self._client.search_users(
+                current,
+                limit=25,
             )
+        except Exception as exc:
+            self.logger.warning(
+                "Roblox username autocomplete failed: %s",
+                exc,
+            )
+            return []
 
-            if len(choices) >= 25:
-                break
+        return [
+            app_commands.Choice(
+                name=f"{user.display_name} (@{user.username})",
+                value=user.username,
+            )
+            for user in users[:25]
+        ]
 
-        return choices
-
-    @cached(300)
     @group.command(
-        name='user_avatar',
-        description=app_commands.locale_str('command.roblox.avatar.description'),
+        name="user_avatar",
+        description=app_commands.locale_str("command.roblox.avatar.description"),
     )
     @app_commands.choices(
         render_type=[
             app_commands.Choice(
-                name=app_commands.locale_str('command.roblox.avatar.parameters.bust'),
-                value=AvatarThumbnailType.bust.value,
-            ),
-            app_commands.Choice(
-                name=app_commands.locale_str('command.roblox.avatar.parameters.avatar'),
-                value=AvatarThumbnailType.full_body.value,
+                name=app_commands.locale_str(
+                    "command.roblox.avatar.parameters.bust"
+                ),
+                value="bust",
             ),
             app_commands.Choice(
                 name=app_commands.locale_str(
-                    'command.roblox.avatar.parameters.headshot'
+                    "command.roblox.avatar.parameters.avatar"
                 ),
-                value=AvatarThumbnailType.headshot.value,
+                value="avatar",
+            ),
+            app_commands.Choice(
+                name=app_commands.locale_str(
+                    "command.roblox.avatar.parameters.headshot"
+                ),
+                value="headshot",
             ),
         ],
     )
@@ -92,247 +152,158 @@ class RobloxAPICog(commands.Cog):
         await interaction.response.defer()
         loc = await self.bot.get_locale(interaction)
 
-        cache_id = ':'.join(['rbx', 'users', 'thumbnail', render_type, username])
+        try:
+            user = await self._client.get_user_by_username(username)
 
-        avatar_cache = self.bot.resources.cache.get(cache_id)
-
-        embed = Embed(color=Color.red())
-
-        if avatar_cache:
-            avatar_url = avatar_cache
-            embed.color = Color.yellow()
-        else:
-            try:
-                user = await self._client.get_user_by_username(
-                    username,
+            if user is None:
+                description = self.bot.internal_translator.T(
+                    "error.custom.roblox_user_not_found",
+                    loc,
+                    {"username": username},
                 )
-                if not user:
-                    embed.description = self.bot.internal_translator.T(
-                        'error.custom.roblox_user_not_found',
+
+                return await interaction.followup.send(
+                    embed=Embed(
+                        color=Color.red(),
+                        description=description,
+                    ),
+                )
+
+            avatar_url = await self._client.get_avatar_thumbnail(
+                user.user_id,
+                avatar_type=cast(AvatarType, render_type),
+                size=(420, 420),
+            )
+
+            if avatar_url is None:
+                return await interaction.followup.send(
+                    self.bot.internal_translator.T(
+                        "error.custom.roblox_failed_retrieve_avatar",
                         loc,
-                        {'username': username},
-                    )
-                    return await interaction.followup.send(embed=embed)
-
-                thumb = await self._client.thumbnails.get_user_avatar_thumbnails(
-                    users=[user.id],
-                    type=AvatarThumbnailType(render_type),
-                    size=(420, 420),
+                        {"username": username},
+                    ),
                 )
 
-                if len(thumb) > 0:
-                    avatar_url = thumb[0]
-                    self.bot.resources.cache.set(
-                        cache_id,
-                        avatar_url,
-                    )
-                else:
-                    avatar_url = None
-            except UserNotFound:
-                embed.description = self.bot.internal_translator.T(
-                    'error.custom.roblox_user_not_found',
-                    loc,
-                    {'username': username},
-                )
-                return await interaction.followup.send(embed=embed)
-            except BadRequest:
-                embed.description = self.bot.internal_translator.T(
-                    'error.http.400',
-                    loc,
-                )
-                return await interaction.followup.send(embed=embed)
-            except Forbidden:
-                embed.description = self.bot.internal_translator.T(
-                    'error.custom.roblox_forbidden',
-                    loc,
-                )
-                return await interaction.followup.send(embed=embed)
-            except TooManyRequests:
-                embed.description = self.bot.internal_translator.T(
-                    'error.http.429',
-                    loc,
-                )
-                return await interaction.followup.send(embed=embed)
-            except InternalServerError:
-                embed.description = self.bot.internal_translator.T(
-                    'error.http.500',
-                    loc,
-                )
-                return await interaction.followup.send(embed=embed)
-            except Exception as e:
-                embed.description = self.bot.internal_translator.T(
-                    'error.exceptions.Unknown',
-                    loc,
-                    {'e': e},
-                )
-                return await interaction.followup.send(embed=embed)
-
-        if avatar_url:
-            embed = Embed(
-                title=self.bot.internal_translator.T(
-                    'command.roblox.avatar.embeds.default.title',
-                    loc,
-                    {'username': username},
-                ),
+        except Exception as exc:
+            return await self._send_api_error(
+                interaction,
+                exc,
+                str(loc),
             )
-            embed.set_author(
-                name=interaction.user.name,
-                icon_url=interaction.user.display_avatar.url,
-            )
-            embed.set_image(url=avatar_url.image_url)
-            return await interaction.followup.send(embed=embed)
-        return await interaction.followup.send(
-            self.bot.internal_translator.T(
-                'error.custom.roblox_failed_retrieve_avatar',
+
+        embed = Embed(
+            title=self.bot.internal_translator.T(
+                "command.roblox.avatar.embeds.default.title",
                 loc,
-                {'username': username},
+                {"username": user.username},
             ),
         )
 
-    @cached(300)
+        embed.set_author(
+            name=interaction.user.name,
+            icon_url=interaction.user.display_avatar.url,
+        )
+
+        embed.set_image(url=avatar_url)
+
+        return await interaction.followup.send(embed=embed)
+
     @group.command(
-        name='user',
-        description=app_commands.locale_str('command.roblox.user.description'),
+        name="user",
+        description=app_commands.locale_str("command.roblox.user.description"),
     )
     @app_commands.autocomplete(username=roblox_username_autocomplete)
-    async def roblox_get_user(self, interaction: Interaction, username: str):
+    async def roblox_get_user(
+        self,
+        interaction: Interaction,
+        username: str,
+    ):
         loc = (
             await self.bot.database.settings.get_locale(interaction)
             if self.bot.database.settings
             else interaction.locale
         )
+
         await interaction.response.defer(thinking=True)
 
-        embed = Embed()
+        try:
+            user = await self._client.get_user_by_username(username)
 
-        cache_ids = {
-            'info': ':'.join(['rbx', 'users', 'info', username]),
-            'avatar': ':'.join(['rbx', 'users', 'thumbnail', 'avatar', username]),
+            if user is None:
+                description = self.bot.internal_translator.T(
+                    "error.custom.roblox_user_not_found",
+                    loc,
+                    {"username": username},
+                )
+
+                return await interaction.followup.send(
+                    embed=Embed(description=description),
+                )
+
+            profile = await self._client.get_user_profile(user.user_id)
+
+        except Exception as exc:
+            return await self._send_api_error(
+                interaction,
+                exc,
+                str(loc),
+            )
+
+        image_url: str | None = None
+
+        try:
+            image_url = await self._client.get_avatar_thumbnail(
+                profile.user_id,
+                avatar_type="avatar",
+                size=(420, 420),
+            )
+        except Exception as exc:
+            self.logger.warning(
+                "Failed to retrieve Roblox avatar thumbnail for %s: %s",
+                profile.user_id,
+                exc,
+            )
+
+        rows = {
+            "label.roblox_user_id": profile.user_id,
+            "label.roblox_user_name": profile.username,
+            "label.roblox_user_display": profile.display_name,
+            "label.roblox_user_banned": self.bot.internal_translator.T(
+                "text.boolean.true",
+                loc,
+            )
+            if profile.is_banned
+            else self.bot.internal_translator.T(
+                "text.boolean.false",
+                loc,
+            ),
+            "label.roblox_user_created": (
+                profile.created.strftime("%Y-%m-%d %H:%M:%S UTC")
+                if profile.created is not None
+                else "Unknown"
+            ),
         }
 
-        info_cache = self.bot.resources.cache.get(cache_ids['info'])
-        image_cache = self.bot.resources.cache.get(cache_ids['avatar'])
+        embed = Embed(
+            title=self.bot.internal_translator.T(
+                "command.roblox.user.embeds.default.title",
+                loc,
+                {"username": profile.username},
+            ),
+            description=profile.description,
+        )
 
-        result = None
-        image_url = None
-
-        if info_cache:
-            result = info_cache
-        else:
-            try:
-                user = await self._client.get_user_by_username(
-                    username,
-                )
-                if user:
-                    result = user
-                    self.bot.resources.cache.set(cache_ids['info'], result)
-                else:
-                    embed.description = self.bot.internal_translator.T(
-                        'error.custom.roblox_user_not_found',
-                        loc,
-                        {'username': username},
-                    )
-                    return await interaction.followup.send(embed=embed)
-            except UserNotFound:
-                embed.description = self.bot.internal_translator.T(
-                    'error.custom.roblox_user_not_found',
-                    loc,
-                    {'username': username},
-                )
-                return await interaction.followup.send(embed=embed)
-            except BadRequest:
-                embed.description = self.bot.internal_translator.T(
-                    'error.http.400',
-                    loc,
-                )
-                return await interaction.followup.send(embed=embed)
-            except Forbidden:
-                embed.description = self.bot.internal_translator.T(
-                    'error.custom.roblox_forbidden',
-                    loc,
-                )
-                return await interaction.followup.send(embed=embed)
-            except TooManyRequests:
-                embed.description = self.bot.internal_translator.T(
-                    'error.http.429',
-                    loc,
-                )
-                return await interaction.followup.send(embed=embed)
-            except InternalServerError:
-                embed.description = self.bot.internal_translator.T(
-                    'error.http.500',
-                    loc,
-                )
-                return await interaction.followup.send(embed=embed)
-            except Exception as e:
-                embed.description = self.bot.internal_translator.T(
-                    'error.exceptions.Unknown',
-                    loc,
-                    {'e': e},
-                )
-                return await interaction.followup.send(embed=embed)
-
-        if image_cache:
-            image_url = image_cache
-        else:
-            try:
-                thumb = await self._client.thumbnails.get_user_avatar_thumbnails(
-                    users=[result.id],
-                    type=AvatarThumbnailType.full_body,
-                    size=(420, 420),
-                )
-
-                if len(thumb) > 0:
-                    image_url = thumb[0]
-                    self.bot.resources.cache.set(
-                        cache_ids['avatar'],
-                        image_url,
-                    )
-                else:
-                    image_url = None
-            except Exception:
-                image_url = None
-
-        if result:
-            if isinstance(result, User):
-                rows = {
-                    'label.roblox_user_id': result.id,
-                    'label.roblox_user_name': result.name,
-                    'label.roblox_user_display': result.display_name,
-                    'label.roblox_user_banned': self.bot.internal_translator.T(
-                        'text.boolean.true',
-                        loc,
-                    )
-                    if result.is_banned
-                    else self.bot.internal_translator.T('text.boolean.false', loc),
-                    'label.roblox_user_created': result.created.strftime(
-                        '%Y-%m-%d %H:%M:%S UTC',
-                    ),
-                }
-                embed = Embed(
-                    title=self.bot.internal_translator.T(
-                        'command.roblox.user.embeds.default.title',
-                        loc,
-                        {'username': result.name},
-                    ),
-                    description=result.description,
-                )
-
-                for name, value in rows.items():
-                    embed.add_field(
-                        name=self.bot.internal_translator.T(name, loc),
-                        value=value,
-                        inline=True,
-                    )
-
-                if image_url:
-                    embed.set_thumbnail(url=image_url.image_url)
-
-                return await interaction.followup.send(embed=embed)
-        else:
-            return await interaction.followup.send(
-                'Failed to retrieve user information.',
+        for name, value in rows.items():
+            embed.add_field(
+                name=self.bot.internal_translator.T(name, loc),
+                value=value,
+                inline=True,
             )
+
+        if image_url:
+            embed.set_thumbnail(url=image_url)
+
+        return await interaction.followup.send(embed=embed)
 
 
 async def setup(bot):
