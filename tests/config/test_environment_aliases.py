@@ -135,3 +135,55 @@ def test_custom_alias_has_priority_over_nested_environment(
     settings = BotSettings()
 
     assert settings.database_config.host == 'primary.example.com'
+
+
+def test_roblox_open_cloud_api_key_environment_alias(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.chdir(tmp_path)
+
+    monkeypatch.delenv(
+        'POXBOT_ROBLOX_OPEN_CLOUD_API_KEY',
+        raising=False,
+    )
+    monkeypatch.delenv(
+        'TOKEN_CONFIG__ROBLOX_OPEN_CLOUD_API_KEY',
+        raising=False,
+    )
+
+    monkeypatch.setenv(
+        'POXBOT_ROBLOX_OPEN_CLOUD_API_KEY',
+        'test-roblox-key',
+    )
+
+    settings = BotSettings()
+
+    assert (
+        settings.token_config.roblox_open_cloud_api_key.get_secret_value()
+        == 'test-roblox-key'
+    )
+
+
+def test_roblox_open_cloud_api_key_nested_alias(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.chdir(tmp_path)
+
+    monkeypatch.delenv(
+        'POXBOT_ROBLOX_OPEN_CLOUD_API_KEY',
+        raising=False,
+    )
+
+    monkeypatch.setenv(
+        'TOKEN_CONFIG__ROBLOX_OPEN_CLOUD_API_KEY',
+        'test-roblox-key',
+    )
+
+    settings = BotSettings()
+
+    assert (
+        settings.token_config.roblox_open_cloud_api_key.get_secret_value()
+        == 'test-roblox-key'
+    )

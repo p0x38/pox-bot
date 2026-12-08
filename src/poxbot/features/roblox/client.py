@@ -8,6 +8,11 @@ from typing import Any, ClassVar, Literal
 import aiohttp
 
 from ...core.cache import Cache
+from .apis.assets import RobloxAssetsAPI
+from .apis.catalog import RobloxCatalogAPI
+from .apis.games import RobloxGamesAPI
+from .apis.groups import RobloxGroupsAPI
+from .exceptions import RobloxAPIError, RobloxRateLimitError
 
 AvatarType = Literal['avatar', 'bust', 'headshot']
 
@@ -39,23 +44,6 @@ class RobloxUserProfile:
         return f'https://www.roblox.com/users/{self.user_id}/profile'
 
 
-class RobloxAPIError(RuntimeError):
-    def __init__(
-        self,
-        status_code: int,
-        message: str,
-        *,
-        retry_after: str | None = None,
-    ) -> None:
-        super().__init__(message)
-        self.status_code = status_code
-        self.retry_after = retry_after
-
-
-class RobloxRateLimitError(RobloxAPIError):
-    pass
-
-
 class RobloxClient:
     USERS_API = 'https://users.roblox.com'
     THUMBNAILS_API = 'https://thumbnails.roblox.com'
@@ -74,6 +62,7 @@ class RobloxClient:
         cache: Cache | None = None,
         *,
         cache_ttl: float = 300.0,
+        open_cloud_api_key: str | None = None,
     ) -> None:
         if cache_ttl < 0:
             raise ValueError('cache_ttl must not be negative')
@@ -81,6 +70,13 @@ class RobloxClient:
         self._session = session
         self._cache = cache
         self._cache_ttl = cache_ttl
+
+        self._open_cloud_api_key = open_cloud_api_key
+
+        self.groups = RobloxGroupsAPI(self)
+        self.games = RobloxGamesAPI(self)
+        self.catalog = RobloxCatalogAPI(self)
+        self.assets = RobloxAssetsAPI(self)
 
     @staticmethod
     def _validate_id(value: int, name: str) -> None:
@@ -131,13 +127,18 @@ class RobloxClient:
         *,
         params: dict[str, Any] | None = None,
         body: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
     ) -> dict[str, Any]:
+        request_headers = {'User-Agent': 'pox-bot'}
+        if headers:
+            request_headers.update(headers)
+
         async with self._session.request(
             method,
             f'{base_url}{path}',
             params=params,
             json=body,
-            headers={'User-Agent': 'pox-bot'},
+            headers=request_headers,
         ) as response:
             try:
                 payload: Any = await response.json(content_type=None)

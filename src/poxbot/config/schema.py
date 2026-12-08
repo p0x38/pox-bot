@@ -272,6 +272,11 @@ class TokenConfig(ConfigModel):
         validation_alias='POXBOT_OPENROUTER_API_KEY',
     )
 
+    roblox_open_cloud_api_key: SecretStr = Field(
+        default=SecretStr(''),
+        validation_alias='POXBOT_ROBLOX_OPEN_CLOUD_API_KEY',
+    )
+
 
 class TraceConfig(ConfigModel):
     """Govern OpenTelemetry tracing, metric collection, and observability.

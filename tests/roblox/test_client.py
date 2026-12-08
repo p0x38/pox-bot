@@ -47,32 +47,32 @@ class FakeSession:
     ) -> FakeResponse:
         self.requests.append(
             {
-                "method": method,
-                "url": url,
-                "params": params,
-                "json": json,
-                "headers": headers,
+                'method': method,
+                'url': url,
+                'params': params,
+                'json': json,
+                'headers': headers,
             },
         )
 
-        if url.endswith("/v1/usernames/users"):
+        if url.endswith('/v1/usernames/users'):
             return FakeResponse(
                 {
-                    "data": [
+                    'data': [
                         {
-                            "id": 156,
-                            "name": "builderman",
-                            "displayName": "builderman",
-                            "requestedUsername": "builderman",
+                            'id': 156,
+                            'name': 'builderman',
+                            'displayName': 'builderman',
+                            'requestedUsername': 'builderman',
                         },
                     ],
                 },
             )
 
-        if url.endswith("/v1/users/avatar"):
-            return FakeResponse({"data": []})
+        if url.endswith('/v1/users/avatar'):
+            return FakeResponse({'data': []})
 
-        raise AssertionError(f"Unexpected request: {method} {url}")
+        raise AssertionError(f'Unexpected request: {method} {url}')
 
 
 @pytest.mark.asyncio
@@ -86,16 +86,16 @@ async def test_resolve_user_without_thumbnail() -> None:
     )
 
     users = await client.resolve_users(
-        ["builderman"],
+        ['builderman'],
     )
 
     assert users == [
         RobloxUser(
             user_id=156,
-            username="builderman",
-            display_name="builderman",
+            username='builderman',
+            display_name='builderman',
             avatar_url=None,
-            requested_username="builderman",
+            requested_username='builderman',
         ),
     ]
 
@@ -112,7 +112,7 @@ async def test_resolve_users_deduplicates_case_insensitively() -> None:
     )
 
     users = await client.resolve_users(
-        ["builderman", "BUILDERMAN", " builderman "],
+        ['builderman', 'BUILDERMAN', ' builderman '],
     )
 
     assert len(users) == 1
@@ -130,10 +130,10 @@ async def test_resolve_users_uses_cache() -> None:
         Cache(),
     )
 
-    first = await client.resolve_users(["builderman"])
+    first = await client.resolve_users(['builderman'])
     request_count = len(session.requests)
 
-    second = await client.resolve_users(["builderman"])
+    second = await client.resolve_users(['builderman'])
 
     assert first == second
     assert len(session.requests) == request_count
