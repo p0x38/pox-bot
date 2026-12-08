@@ -456,8 +456,18 @@ class WelcomeCog(commands.Cog):
     @app_commands.checks.has_permissions(manage_guild=True)
     @app_commands.choices(
         message_type=[
-            app_commands.Choice(name='Join message', value='join'),
-            app_commands.Choice(name='Leave message', value='leave'),
+            app_commands.Choice(
+                name=app_commands.locale_str(
+                    'command.welcome.test.choices.message_type.join'
+                ),
+                value='join',
+            ),
+            app_commands.Choice(
+                name=app_commands.locale_str(
+                    'command.welcome.test.choices.message_type.leave'
+                ),
+                value='leave',
+            ),
         ],
     )
     async def test_message(

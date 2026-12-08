@@ -1051,9 +1051,7 @@ class RobloxAPICog(commands.Cog):
 
                 price = item.get('price')
                 price_text = self._number(price) if price is not None else 'Offsale'
-                item_type = self._text(
-                    item.get("assetType") or item.get("itemType")
-                )
+                item_type = self._text(item.get('assetType') or item.get('itemType'))
 
                 embed.add_field(
                     name=self._text(item.get('name')),
@@ -1205,13 +1203,48 @@ class RobloxAPICog(commands.Cog):
     )
     @app_commands.choices(
         category=[
-            app_commands.Choice(name='Models', value='Model'),
-            app_commands.Choice(name='Audio', value='Audio'),
-            app_commands.Choice(name='Decals', value='Decal'),
-            app_commands.Choice(name='Plugins', value='Plugin'),
-            app_commands.Choice(name='Mesh Parts', value='MeshPart'),
-            app_commands.Choice(name='Videos', value='Video'),
-            app_commands.Choice(name='Fonts', value='FontFamily'),
+            app_commands.Choice(
+                name=app_commands.locale_str(
+                    'command.roblox.asset.search.choices.category.model'
+                ),
+                value='Model',
+            ),
+            app_commands.Choice(
+                name=app_commands.locale_str(
+                    'command.roblox.asset.search.choices.category.audio'
+                ),
+                value='Audio',
+            ),
+            app_commands.Choice(
+                name=app_commands.locale_str(
+                    'command.roblox.asset.search.choices.category.decal'
+                ),
+                value='Decal',
+            ),
+            app_commands.Choice(
+                name=app_commands.locale_str(
+                    'command.roblox.asset.search.choices.category.plugin'
+                ),
+                value='Plugin',
+            ),
+            app_commands.Choice(
+                name=app_commands.locale_str(
+                    'command.roblox.asset.search.choices.category.meshpart'
+                ),
+                value='MeshPart',
+            ),
+            app_commands.Choice(
+                name=app_commands.locale_str(
+                    'command.roblox.asset.search.choices.category.video'
+                ),
+                value='Video',
+            ),
+            app_commands.Choice(
+                name=app_commands.locale_str(
+                    'command.roblox.asset.search.choices.category.font'
+                ),
+                value='FontFamily',
+            ),
         ],
     )
     async def asset_search(

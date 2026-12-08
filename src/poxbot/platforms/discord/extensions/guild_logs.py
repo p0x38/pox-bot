@@ -33,7 +33,7 @@ if TYPE_CHECKING:
 class GuildLogsCog(commands.Cog):
     group = app_commands.Group(
         name='logs',
-        description="Configure this server's audit log channel",
+        description=app_commands.locale_str("command.logs.description"),
         guild_only=True,
     )
 
@@ -159,9 +159,9 @@ class GuildLogsCog(commands.Cog):
 
     @group.command(
         name='channel',
-        description='Set the channel for server-wide audit logs',
+        description=app_commands.locale_str('command.logs.channel'),
     )
-    @app_commands.describe(channel='The text channel where audit logs are sent')
+    @app_commands.describe(channel=app_commands.locale_str('command.logs.channel.parameters.channel'))
     @app_commands.checks.has_permissions(manage_guild=True)
     async def set_channel(
         self,
@@ -231,7 +231,7 @@ class GuildLogsCog(commands.Cog):
 
     @group.command(
         name='disable',
-        description='Disable server-wide audit logging',
+        description=app_commands.locale_str('command.logs.disable.description'),
     )
     @app_commands.checks.has_permissions(manage_guild=True)
     async def disable(self, interaction: Interaction) -> None:
@@ -280,7 +280,7 @@ class GuildLogsCog(commands.Cog):
 
     @group.command(
         name='status',
-        description='Show the server-wide audit log configuration',
+        description=app_commands.locale_str('command.logs.status.description'),
     )
     @app_commands.checks.has_permissions(manage_guild=True)
     async def status(self, interaction: Interaction) -> None:

@@ -914,7 +914,7 @@ class ModerationCog(commands.Cog):
     @user_group.command(
         name='serverban',
         description=app_commands.locale_str(
-            'command.moderation.user.serverban.description',
+            'command.moderation.blacklist.user.serverban.description',
         ),
     )
     @app_commands.guild_only()
@@ -956,7 +956,7 @@ class ModerationCog(commands.Cog):
     @user_group.command(
         name='globalban',
         description=app_commands.locale_str(
-            'command.moderation.user.globalban.description',
+            'command.moderation.blacklist.user.globalban.description',
         ),
     )
     @app_commands.guild_only()
@@ -982,7 +982,7 @@ class ModerationCog(commands.Cog):
     @user_group.command(
         name='botban',
         description=app_commands.locale_str(
-            'command.moderation.user.botban.description',
+            'command.moderation.blacklist.user.botban.description',
         ),
     )
     @app_commands.guild_only()

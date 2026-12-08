@@ -40,7 +40,9 @@ class MidiCog(commands.Cog):
         name='convert',
         description=app_commands.locale_str('command.midi.convert.description'),
     )
-    @app_commands.describe(attachment='The MIDI file to convert into an MP3.')
+    @app_commands.describe(
+        attachment=app_commands.locale_str('command.midi.convert.parameters.attachment')
+    )
     async def convert_midi(
         self,
         interaction: Interaction,
