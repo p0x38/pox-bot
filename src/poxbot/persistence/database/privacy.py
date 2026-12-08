@@ -150,15 +150,12 @@ class PrivacyDatabase(BaseDatabase):
             removed_count = len(whitelisted_user_ids) - len(retained_ids)
             if removed_count and isinstance(global_chat, dict):
                 global_chat['whitelisted_user_ids'] = retained_ids
-                removed['guild_config_global_chat_whitelist_references'] = (
-                    removed_count
-                )
+                removed['guild_config_global_chat_whitelist_references'] = removed_count
 
         executor_count = 0
         for feature in features.values():
-            if (
-                isinstance(feature, dict)
-                and cls._matches_user_id(feature.get('last_executor'), user_id)
+            if isinstance(feature, dict) and cls._matches_user_id(
+                feature.get('last_executor'), user_id
             ):
                 feature['last_executor'] = None
                 executor_count += 1
@@ -171,7 +168,7 @@ class PrivacyDatabase(BaseDatabase):
     async def export_user_data(self, user_id: int) -> dict[str, Any]:
         """
         Collect data associated with one Discord user.
-        
+
         Only explicitly selected fields are exported. Do not replace these
         dictionaries with generic ORM serialization.
         """
@@ -436,8 +433,8 @@ class PrivacyDatabase(BaseDatabase):
                 .where(ModerationEntry.moderator == user_id)
                 .values(moderator=None),
             )
-            report['anonymized']['moderator_references'] = (
-                self._get_row_count(moderator_result)
+            report['anonymized']['moderator_references'] = self._get_row_count(
+                moderator_result
             )
 
             # Remove reviewer attribution from cases involving other users.
@@ -448,8 +445,8 @@ class PrivacyDatabase(BaseDatabase):
                 )
                 .values(reviewer_id=None),
             )
-            report['anonymized']['reviewer_references'] = (
-                self._get_row_count(reviewer_result)
+            report['anonymized']['reviewer_references'] = self._get_row_count(
+                reviewer_result
             )
 
             authored_case_result = await session.execute(
@@ -457,8 +454,8 @@ class PrivacyDatabase(BaseDatabase):
                     GlobalChatModerationCase.author_id == user_id,
                 ),
             )
-            report['deleted']['authored_moderation_cases'] = (
-                self._get_row_count(authored_case_result)
+            report['deleted']['authored_moderation_cases'] = self._get_row_count(
+                authored_case_result
             )
 
             # Delete personal profile, activity, preference, statistics,
@@ -531,9 +528,7 @@ class PrivacyDatabase(BaseDatabase):
             )
             for guild_settings in guild_settings_result:
                 config = guild_settings.config
-                config_data = (
-                    config.to_dict() if hasattr(config, 'to_dict') else config
-                )
+                config_data = config.to_dict() if hasattr(config, 'to_dict') else config
                 if not isinstance(config_data, dict):
                     continue
 
@@ -558,8 +553,8 @@ class PrivacyDatabase(BaseDatabase):
                 .where(Giveaway.host_id == user_id)
                 .values(host_id=None),
             )
-            report['anonymized']['giveaway_host_references'] = (
-                self._get_row_count(giveaway_result)
+            report['anonymized']['giveaway_host_references'] = self._get_row_count(
+                giveaway_result
             )
 
         return report

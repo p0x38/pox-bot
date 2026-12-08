@@ -501,7 +501,7 @@ def test_statistics_database_drops_legacy_message_cache(tmp_path) -> None:
         async with database.engine.connect() as connection:
             result = await connection.execute(
                 text(
-                    "SELECT name FROM sqlite_master "
+                    'SELECT name FROM sqlite_master '
                     "WHERE type = 'table' AND name = 'm_cache'",
                 ),
             )

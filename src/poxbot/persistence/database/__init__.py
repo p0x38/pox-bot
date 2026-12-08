@@ -7,11 +7,11 @@ from .stats import StatisticsDatabase
 from .user import UserDatabase
 
 __all__ = (
-    "EconomyDatabase",
-    "GiveawayDatabase",
-    "GuildSettingsDatabase",
-    "PrivacyDatabase",
-    "SettingsDatabase",
-    "StatisticsDatabase",
-    "UserDatabase",
+    'EconomyDatabase',
+    'GiveawayDatabase',
+    'GuildSettingsDatabase',
+    'PrivacyDatabase',
+    'SettingsDatabase',
+    'StatisticsDatabase',
+    'UserDatabase',
 )

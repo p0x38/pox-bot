@@ -12,7 +12,7 @@ def _interaction(client: object) -> SimpleNamespace:
     return SimpleNamespace(
         client=client,
         user=SimpleNamespace(id=1234),
-        locale=SimpleNamespace(value="en-US"),
+        locale=SimpleNamespace(value='en-US'),
         response=SimpleNamespace(send_message=AsyncMock()),
     )
 
@@ -44,7 +44,7 @@ def test_interaction_is_allowed_when_user_is_not_banned() -> None:
 
 def test_banned_user_receives_translated_ephemeral_message() -> None:
     translator = SimpleNamespace(
-        T=lambda key, locale: "You cannot use this bot anymore.",
+        T=lambda key, locale: 'You cannot use this bot anymore.',
     )
     client = SimpleNamespace(
         is_bot_banned=AsyncMock(return_value=True),
@@ -54,7 +54,7 @@ def test_banned_user_receives_translated_ephemeral_message() -> None:
 
     assert _check(interaction) is False
     interaction.response.send_message.assert_awaited_once_with(
-        "You cannot use this bot anymore.",
+        'You cannot use this bot anymore.',
         ephemeral=True,
     )
 
@@ -69,7 +69,7 @@ def test_banned_user_gets_fallback_when_translation_is_missing() -> None:
 
     assert _check(interaction) is False
     interaction.response.send_message.assert_awaited_once_with(
-        "You are restricted from using this bot.",
+        'You are restricted from using this bot.',
         ephemeral=True,
     )
 
@@ -80,6 +80,6 @@ def test_banned_user_gets_key_fallback_without_translator() -> None:
 
     assert _check(interaction) is False
     interaction.response.send_message.assert_awaited_once_with(
-        "You are restricted from using this bot.",
+        'You are restricted from using this bot.',
         ephemeral=True,
     )

@@ -10,7 +10,7 @@ from poxbot.services.privacy import PrivacyService
 
 def _service(*, delete_result=None, delete_error=None):
     privacy_database = SimpleNamespace(
-        export_user_data=AsyncMock(return_value={"user": {"discord_id": "1001"}}),
+        export_user_data=AsyncMock(return_value={'user': {'discord_id': '1001'}}),
         delete_user_data=AsyncMock(return_value=delete_result),
     )
     if delete_error is not None:
@@ -40,7 +40,7 @@ def test_export_delegates_to_privacy_database() -> None:
 
         exported = await service.export_user_data(1001)
 
-        assert exported == {"user": {"discord_id": "1001"}}
+        assert exported == {'user': {'discord_id': '1001'}}
         privacy_database.export_user_data.assert_awaited_once_with(1001)
 
     asyncio.run(run())
@@ -48,7 +48,7 @@ def test_export_delegates_to_privacy_database() -> None:
 
 def test_delete_invalidates_all_related_caches_after_success() -> None:
     async def run() -> None:
-        report = {"deleted": {"profile": 1}, "anonymized": {}, "retained": {}}
+        report = {'deleted': {'profile': 1}, 'anonymized': {}, 'retained': {}}
         service, privacy_database, economy, settings, guild = _service(
             delete_result=report,
         )
@@ -67,10 +67,10 @@ def test_delete_invalidates_all_related_caches_after_success() -> None:
 def test_delete_does_not_invalidate_caches_when_database_fails() -> None:
     async def run() -> None:
         service, _, economy, settings, guild = _service(
-            delete_error=RuntimeError("database unavailable"),
+            delete_error=RuntimeError('database unavailable'),
         )
 
-        with pytest.raises(RuntimeError, match="database unavailable"):
+        with pytest.raises(RuntimeError, match='database unavailable'):
             await service.delete_user_data(1001)
 
         economy.invalidate_user.assert_not_called()
@@ -84,10 +84,10 @@ def test_export_and_delete_fail_when_privacy_database_is_unavailable() -> None:
     async def run() -> None:
         service = PrivacyService(cast(Any, SimpleNamespace(privacy=None)))
 
-        with pytest.raises(RuntimeError, match="unavailable"):
+        with pytest.raises(RuntimeError, match='unavailable'):
             await service.export_user_data(1001)
 
-        with pytest.raises(RuntimeError, match="unavailable"):
+        with pytest.raises(RuntimeError, match='unavailable'):
             await service.delete_user_data(1001)
 
     asyncio.run(run())

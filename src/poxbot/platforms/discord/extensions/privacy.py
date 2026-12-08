@@ -229,10 +229,7 @@ class PrivacyCog(commands.Cog):
 
             payload = orjson.dumps(
                 data,
-                option=(
-                    orjson.OPT_INDENT_2
-                    | orjson.OPT_SORT_KEYS
-                ),
+                option=(orjson.OPT_INDENT_2 | orjson.OPT_SORT_KEYS),
             )
 
             export_file = File(
@@ -274,18 +271,18 @@ class PrivacyCog(commands.Cog):
         interaction: Interaction,
     ) -> None:
         loc = str(await self.bot.get_locale(interaction))
-    
+
         view = PrivacyDeleteView(
             bot=self.bot,
             privacy=self.privacy,
             owner_id=interaction.user.id,
             locale=loc,
         )
-    
+
         # Keep the original interaction so on_timeout() can edit
         # the ephemeral confirmation response.
         view.confirmation_interaction = interaction
-    
+
         await interaction.response.send_message(
             content=self.bot.internal_translator.T(
                 'command.privacy.delete.confirmation',

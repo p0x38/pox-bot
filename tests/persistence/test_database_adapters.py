@@ -34,14 +34,14 @@ async def _create_tables(database: Any, tables: list[Any]) -> None:
 
 
 def _dsn(tmp_path: Path, name: str) -> str:
-    return f"sqlite+aiosqlite:///{tmp_path / name}"
+    return f'sqlite+aiosqlite:///{tmp_path / name}'
 
 
 def test_economy_database_user_inventory_shop_and_history(tmp_path: Path) -> None:
     async def run() -> None:
         database = EconomyDatabase(
             cast(Any, None),
-            _dsn(tmp_path, "economy.db"),
+            _dsn(tmp_path, 'economy.db'),
         )
         await _create_tables(
             database,
@@ -62,55 +62,55 @@ def test_economy_database_user_inventory_shop_and_history(tmp_path: Path) -> Non
         refreshed = await database.get_user(1001)
         assert refreshed.wallet == 250
 
-        await database.modify_inventory(1001, "apple", 2)
-        await database.modify_inventory(1001, "apple", 1)
+        await database.modify_inventory(1001, 'apple', 2)
+        await database.modify_inventory(1001, 'apple', 1)
         inventory = await database.get_inventory(1001)
-        assert [(item.item_id, item.quantity) for item in inventory] == [("apple", 3)]
+        assert [(item.item_id, item.quantity) for item in inventory] == [('apple', 3)]
 
-        await database.modify_inventory(1001, "apple", -3)
+        await database.modify_inventory(1001, 'apple', -3)
         assert await database.get_inventory(1001) == []
 
         async with database.async_session() as session, session.begin():
             session.add_all(
                 [
                     EconomyItem(
-                        id="shop-item",
-                        name="Shop item",
-                        description="For sale",
+                        id='shop-item',
+                        name='Shop item',
+                        description='For sale',
                         price=10,
                     ),
                     EconomyItem(
-                        id="unpriced-item",
-                        name="Unpriced item",
-                        description="Not for sale",
+                        id='unpriced-item',
+                        name='Unpriced item',
+                        description='Not for sale',
                         price=None,
                     ),
                     EconomyTransaction(
                         id=1,
                         user_id=1001,
-                        tx_type="deposit",
+                        tx_type='deposit',
                         amount=50,
-                        description="Test deposit",
+                        description='Test deposit',
                     ),
                     EconomyTransaction(
                         id=2,
                         user_id=1001,
-                        tx_type="withdraw",
+                        tx_type='withdraw',
                         amount=10,
-                        description="Test withdrawal",
+                        description='Test withdrawal',
                     ),
                 ],
             )
 
-        assert [item.id for item in await database.get_shop_items()] == ["shop-item"]
-        shop_item = await database.get_item("shop-item")
+        assert [item.id for item in await database.get_shop_items()] == ['shop-item']
+        shop_item = await database.get_item('shop-item')
         assert shop_item is not None
-        assert shop_item.name == "Shop item"
-        assert await database.get_item("missing") is None
+        assert shop_item.name == 'Shop item'
+        assert await database.get_item('missing') is None
 
         history = await database.get_history(1001, limit=1)
         assert len(history) == 1
-        assert history[0].tx_type == "withdraw"
+        assert history[0].tx_type == 'withdraw'
 
         await database.engine.dispose()
 
@@ -123,12 +123,12 @@ def test_giveaway_database_filters_active_and_deletes_records(
 ) -> None:
     async def run() -> None:
         monkeypatch.setattr(
-            "poxbot.persistence.database.giveaway.time",
+            'poxbot.persistence.database.giveaway.time',
             lambda: 1000,
         )
         database = GiveawayDatabase(
             cast(Any, None),
-            _dsn(tmp_path, "giveaways.db"),
+            _dsn(tmp_path, 'giveaways.db'),
         )
         await _create_tables(database, [Giveaway.__table__])
 
@@ -139,7 +139,7 @@ def test_giveaway_database_filters_active_and_deletes_records(
                 guild_id=3,
                 end_time=1001,
                 winners=1,
-                prize="Active",
+                prize='Active',
                 host_id=4,
             ),
         )
@@ -150,7 +150,7 @@ def test_giveaway_database_filters_active_and_deletes_records(
                 guild_id=7,
                 end_time=999,
                 winners=1,
-                prize="Expired",
+                prize='Expired',
                 host_id=8,
             ),
         )
@@ -169,32 +169,32 @@ def test_giveaway_database_filters_active_and_deletes_records(
 def test_settings_database_persists_and_invalidates_preferences(tmp_path: Path) -> None:
     async def run() -> None:
         manager = SimpleNamespace(
-            normalize_language_code=lambda locale: f"normalized:{locale}",
+            normalize_language_code=lambda locale: f'normalized:{locale}',
         )
         database = SettingsDatabase(
             cast(Any, None),
-            _dsn(tmp_path, "settings.db"),
+            _dsn(tmp_path, 'settings.db'),
             cast(Any, manager),
         )
         await _create_tables(database, [UserPreference.__table__])
 
         default = await database.get_settings(1001)
-        assert default.locale == "en"
+        assert default.locale == 'en'
 
-        settings = SettingsData(_locale="ja_JP", embed_color="#123456")
+        settings = SettingsData(_locale='ja_JP', embed_color='#123456')
         await database.set_settings(1001, settings)
 
         cached = await database.get_settings(1001)
         stored = await database.get_settings(1001, use_cache=False)
-        assert cached.locale == "ja_JP"
-        assert stored.embed_color == "#123456"
+        assert cached.locale == 'ja_JP'
+        assert stored.embed_color == '#123456'
 
         database.invalidate_user(1001)
         interaction = SimpleNamespace(
             user=SimpleNamespace(id=1001),
-            locale="en_US",
+            locale='en_US',
         )
-        assert await database.get_locale(cast(Any, interaction)) == "normalized:ja_JP"
+        assert await database.get_locale(cast(Any, interaction)) == 'normalized:ja_JP'
 
         await database.engine.dispose()
 
@@ -205,7 +205,7 @@ def test_user_database_updates_profiles_and_activity(tmp_path: Path) -> None:
     async def run() -> None:
         database = UserDatabase(
             cast(Any, None),
-            _dsn(tmp_path, "users.db"),
+            _dsn(tmp_path, 'users.db'),
         )
         await _create_tables(
             database,
@@ -214,25 +214,25 @@ def test_user_database_updates_profiles_and_activity(tmp_path: Path) -> None:
 
         await database.update_profile(
             1001,
-            description="First description",
-            nickname="Pox",
+            description='First description',
+            nickname='Pox',
         )
-        await database.update_profile(1001, nickname="Updated Pox")
+        await database.update_profile(1001, nickname='Updated Pox')
 
         profile = await database.get_full_profile(1001)
         assert profile is not None
-        assert profile.description == "First description"
-        assert profile.nickname == "Updated Pox"
+        assert profile.description == 'First description'
+        assert profile.nickname == 'Updated Pox'
 
-        await database.increment_activity(1001, "command")
-        await database.increment_activity(1001, "message")
+        await database.increment_activity(1001, 'command')
+        await database.increment_activity(1001, 'message')
         activity = await database.get_activity_stats(1001)
 
         assert activity is not None
         assert activity.commands_run == 1
         assert activity.messages_sent == 1
 
-        await database.increment_activity(1001, "unknown")
+        await database.increment_activity(1001, 'unknown')
         unchanged = await database.get_activity_stats(1001)
         assert unchanged is not None
         assert unchanged.commands_run == 1
@@ -247,7 +247,7 @@ def test_statistics_database_tracks_xp_and_daily_activity(tmp_path: Path) -> Non
     async def run() -> None:
         database = StatisticsDatabase(
             cast(Any, None),
-            _dsn(tmp_path, "statistics.db"),
+            _dsn(tmp_path, 'statistics.db'),
         )
         await _create_tables(
             database,
@@ -257,8 +257,8 @@ def test_statistics_database_tracks_xp_and_daily_activity(tmp_path: Path) -> Non
         first = await database.add_xp(1001, 80, guild_id=3003)
         second = await database.add_xp(1001, 20, guild_id=3003)
 
-        assert first == {"leveled_up": True, "new_level": 2}
-        assert second == {"leveled_up": True, "new_level": 3}
+        assert first == {'leveled_up': True, 'new_level': 2}
+        assert second == {'leveled_up': True, 'new_level': 3}
 
         statistics = await database.get_user_statistics(1001)
         assert statistics is not None
@@ -270,14 +270,14 @@ def test_statistics_database_tracks_xp_and_daily_activity(tmp_path: Path) -> Non
 
         assert activity == [
             {
-                "date": today,
-                "messages": 2,
-                "characters": 100,
-                "xp": 100,
+                'date': today,
+                'messages': 2,
+                'characters': 100,
+                'xp': 100,
             },
         ]
 
-        leaderboard = await database.get_leaderboard(sort_by="unknown")
+        leaderboard = await database.get_leaderboard(sort_by='unknown')
         assert [user.user_id for user in leaderboard] == [1001]
 
         await database.engine.dispose()

@@ -244,7 +244,7 @@ class StatsCog(commands.Cog):
                 'I need permission to view this channel and read its history.',
                 ephemeral=True,
             )
-        
+
         messages = [
             message
             async for message in channel.history(
@@ -411,7 +411,7 @@ class StatsCog(commands.Cog):
                 'This command requires a server text channel or thread.',
                 ephemeral=True,
             )
-        
+
         bot_member = guild.me
 
         if bot_member is None and self.bot.user:
