@@ -1170,26 +1170,101 @@
         }
     },
     "roblox": {
-        "avatar": {
-            "description": "Grabs a Roblox user's avatar by their username! :3",
-            "embeds": {
-                "default": {
-                    "title": "{username}'s Roblox Avatar! :3"
-                }
-            },
-            "parameters": {
-                "avatar": "Full avatar",
-                "bust": "Avatar bust",
-                "headshot": "Avatar headshot"
-            }
-        },
         "description": "A group for all the Roblox APIs! :3",
         "user": {
-            "description": "Gets Roblox user info by their username! :3",
-            "embeds": {
-                "default": {
-                    "title": "{username}'s Info! :3"
+            "description": "Explore Roblox users! :3",
+            "info": {
+                "description": "Get basic Roblox account information! :3"
+            },
+            "profile": {
+                "description": "Get detailed information about a Roblox user! :3",
+                "embeds": {
+                    "default": {
+                        "title": "{username}'s Info! :3"
+                    }
                 }
+            },
+            "avatar": {
+                "description": "Grabs a Roblox user's avatar by their username! :3",
+                "embeds": {
+                    "default": {
+                        "title": "{username}'s Roblox Avatar! :3"
+                    }
+                },
+                "parameters": {
+                    "avatar": "Full avatar",
+                    "bust": "Avatar bust",
+                    "headshot": "Avatar headshot"
+                }
+            },
+            "search": {
+                "description": "Search for Roblox users! :3"
+            },
+            "groups": {
+                "description": "List groups a Roblox user belongs to! :3"
+            }
+        },
+        "group": {
+            "description": "Explore Roblox groups! :3",
+            "search": {
+                "description": "Search for Roblox groups! :3"
+            },
+            "info": {
+                "description": "View information about a Roblox group! :3"
+            },
+            "members": {
+                "description": "List members of a Roblox group! :3"
+            },
+            "roles": {
+                "description": "List roles in a Roblox group! :3"
+            },
+            "games": {
+                "description": "View experiences owned by a group! :3"
+            }
+        },
+        "game": {
+            "description": "Explore Roblox experiences! :3",
+            "info": {
+                "description": "View information about a Roblox experience! :3"
+            },
+            "place": {
+                "description": "Find an experience using its place ID! :3"
+            },
+            "user": {
+                "description": "List public experiences created by a user! :3"
+            },
+            "group": {
+                "description": "List public experiences created by a group! :3"
+            }
+        },
+        "item": {
+            "description": "Explore the Roblox Avatar Marketplace! :3",
+            "search": {
+                "description": "Search for Avatar Marketplace items! :3"
+            },
+            "bundle": {
+                "description": "View information about a bundle! :3"
+            },
+            "bundles": {
+                "description": "Find bundles containing an asset! :3"
+            },
+            "favorites": {
+                "description": "Check an item's favorite count! :3"
+            }
+        },
+        "asset": {
+            "description": "Explore Roblox Creator Store assets! :3",
+            "search": {
+                "description": "Search the Creator Store! :3"
+            },
+            "info": {
+                "description": "View Creator Store asset information! :3"
+            },
+            "metadata": {
+                "description": "View Open Cloud asset metadata! :3"
+            },
+            "versions": {
+                "description": "List Open Cloud asset versions! :3"
             }
         }
     },

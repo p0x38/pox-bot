@@ -1170,26 +1170,101 @@
         }
     },
     "roblox": {
-        "avatar": {
-            "description": "Roblox ユーザーのアバターをユーザー名で取得します。 :3",
-            "embeds": {
-                "default": {
-                    "title": "{username} の Roblox アバター! :3"
+        "description": "Roblox API のコマンドをまとめたグループです！ :3",
+        "user": {
+            "description": "Roblox ユーザーを探索します！ :3",
+            "info": {
+                "description": "Roblox アカウントの基本情報を取得します！ :3"
+            },
+            "profile": {
+                "description": "Roblox ユーザーの詳しいプロフィールを表示します！ :3",
+                "embeds": {
+                    "default": {
+                        "title": "{username} の情報！ :3"
+                    }
                 }
             },
-            "parameters": {
-                "avatar": "全身（アバター）",
-                "bust": "上半身（バスト）",
-                "headshot": "頭（ヘッドショット）"
+            "avatar": {
+                "description": "ユーザー名から Roblox ユーザーのアバターを取得します！ :3",
+                "embeds": {
+                    "default": {
+                        "title": "{username} の Roblox アバター！ :3"
+                    }
+                },
+                "parameters": {
+                    "avatar": "全身アバター",
+                    "bust": "上半身アバター",
+                    "headshot": "顔アイコン"
+                }
+            },
+            "search": {
+                "description": "Roblox ユーザーを検索します！ :3"
+            },
+            "groups": {
+                "description": "Roblox ユーザーが所属しているグループを表示します！ :3"
             }
         },
-        "description": "すべての Roblox API のグループです。 :3",
-        "user": {
-            "description": "ユーザー名から Roblox ユーザー情報を取得します。 :3",
-            "embeds": {
-                "default": {
-                    "title": "{ユーザー名} さんの情報です！ :3"
-                }
+        "group": {
+            "description": "Roblox グループを探索します！ :3",
+            "search": {
+                "description": "Roblox グループを検索します！ :3"
+            },
+            "info": {
+                "description": "Roblox グループの詳細情報を表示します！ :3"
+            },
+            "members": {
+                "description": "グループのメンバー一覧を表示します！ :3"
+            },
+            "roles": {
+                "description": "グループに設定されている役職一覧を表示します！ :3"
+            },
+            "games": {
+                "description": "グループが所有するゲームを表示します！ :3"
+            }
+        },
+        "game": {
+            "description": "Roblox のゲームを探索します！ :3",
+            "info": {
+                "description": "Roblox ゲームの詳細情報を表示します！ :3"
+            },
+            "place": {
+                "description": "Place ID から対応するゲームを検索します！ :3"
+            },
+            "user": {
+                "description": "ユーザーが公開しているゲーム一覧を表示します！ :3"
+            },
+            "group": {
+                "description": "グループが公開しているゲーム一覧を表示します！ :3"
+            }
+        },
+        "item": {
+            "description": "Roblox アバターマーケットプレイスを探索します！ :3",
+            "search": {
+                "description": "アバターマーケットプレイスのアイテムを検索します！ :3"
+            },
+            "bundle": {
+                "description": "バンドルの詳細情報を表示します！ :3"
+            },
+            "bundles": {
+                "description": "指定したアセットを含むバンドルを検索します！ :3"
+            },
+            "favorites": {
+                "description": "アイテムのお気に入り登録数を取得します！ :3"
+            }
+        },
+        "asset": {
+            "description": "Roblox Creator Store のアセットを探索します！ :3",
+            "search": {
+                "description": "Creator Store からアセットを検索します！ :3"
+            },
+            "info": {
+                "description": "Creator Store アセットの詳細情報を表示します！ :3"
+            },
+            "metadata": {
+                "description": "Open Cloud からアセットのメタデータを取得します！ :3"
+            },
+            "versions": {
+                "description": "Open Cloud からアセットのバージョン一覧を取得します！ :3"
             }
         }
     },
