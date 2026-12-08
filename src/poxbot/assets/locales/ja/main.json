@@ -1,0 +1,15 @@
+{
+    "EDGE_TTS": "Edge 音声合成",
+    "ESPEAK_TTS": "eSpeak 音声合成",
+    "GOOGLE_TTS": "Google 音声合成",
+    "PIPER_TTS": "Piper 音声合成",
+    "POCKET_TTS": "Pocket 音声合成",
+    "PYTTSX3_TTS": "pyttsx3 音声合成",
+    "bot": "ボット",
+    "default": "標準",
+    "exact": "完全一致",
+    "regex": "正規表現",
+    "webhook": "ウェブフック",
+    "whole_word": "単語全体",
+    "…": "……"
+}

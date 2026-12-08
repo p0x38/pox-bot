@@ -946,6 +946,21 @@
             }
         }
     },
+    "logs": {
+        "description": "Configure this server's audit log channel!",
+        "disable": {
+            "description": "Disable server-wide audit logging"
+        },
+        "channel": {
+            "description": "Set the channel for server-wide audit logs",
+            "parameters": {
+                "channel": "The text channel where audit logs are sent"
+            }
+        },
+        "status": {
+            "description": "Show the server-wide audit log configuration"
+        }
+    },
     "message": {
         "description": "A group for message mischief! :3",
         "direct_message": {
@@ -991,6 +1006,10 @@
             "not_text_channel": "Not a text channel"
         },
         "purge": {
+            "parameters": {
+                "all_messages": "All messages",
+                "limit": "Max messages to purge"
+            },
             "description": "Clear out a chosen number of recent messages! >:D"
         },
         "say": {
@@ -1011,7 +1030,10 @@
     "midi": {
         "description": "MIDI file utilities! :3",
         "convert": {
-            "description": "Convert an uploaded MIDI file to MP3! :3"
+            "description": "Convert an uploaded MIDI file to MP3! :3",
+            "parameters": {
+                "attachment": "The MIDI file to convert into an MP3."
+            }
         }
     },
     "minecraft": {
@@ -1077,6 +1099,7 @@
                 }
             },
             "user": {
+                "description": "A moderation sub-command dedicated to user! :3",
                 "serverban": {
                     "description": "Restrict a user from rejoining this server.",
                     "texts": {
@@ -1255,7 +1278,18 @@
         "asset": {
             "description": "Explore Roblox Creator Store assets! :3",
             "search": {
-                "description": "Search the Creator Store! :3"
+                "description": "Search the Creator Store! :3",
+                "choices": {
+                    "category": {
+                        "audio": "Audio",
+                        "model": "Models",
+                        "decal": "Decals",
+                        "meshpart": "MeshParts",
+                        "font": "Fonts",
+                        "plugin": "Plugins",
+                        "video": "Videos"
+                    }
+                }
             },
             "info": {
                 "description": "View Creator Store asset information! :3"
@@ -1754,6 +1788,12 @@
                 "failed": {
                     "title": "Test message failed",
                     "description": "I couldn't send the test message. Check my permissions in the configured channel."
+                }
+            },
+            "choices": {
+                "message_type": {
+                    "join": "Join message",
+                    "leave": "Leave message"
                 }
             },
             "parameters": {

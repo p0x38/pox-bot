@@ -1,0 +1,15 @@
+{
+    "EDGE_TTS": "Edge TTS",
+    "ESPEAK_TTS": "eSpeak TTS",
+    "GOOGLE_TTS": "Google TTS",
+    "PIPER_TTS": "Piper TTS",
+    "POCKET_TTS": "Pocket TTS",
+    "PYTTSX3_TTS": "pyttsx3 TTS",
+    "bot": "Bot",
+    "default": "Default",
+    "exact": "Exact match",
+    "regex": "Regular expression",
+    "webhook": "Webhook",
+    "whole_word": "Whole word",
+    "…": "…"
+}

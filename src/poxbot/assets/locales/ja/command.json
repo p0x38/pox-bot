@@ -639,31 +639,31 @@
             }
         },
         "whitelist": {
-            "description": "Exempt a member from global-chat content moderation.",
+            "description": "メンバーをグローバルチャットのモデレーション対象から除外します。",
             "parameters": {
-                "user": "Member to whitelist."
+                "user": "除外するメンバー。"
             },
             "texts": {
-                "already_whitelisted": "{mention} is already whitelisted.",
-                "whitelisted": "{mention} is now whitelisted from global-chat content moderation."
+                "already_whitelisted": "{mention}はすでに対象から除外されています。",
+                "whitelisted": "{mention}をモデレーション対象から外しました。"
             }
         },
         "unwhitelist": {
-            "description": "Remove a member from the global-chat whitelist.",
+            "description": "メンバーをグローバルチャットのモデレーション対象に含めます。",
             "parameters": {
-                "user": "Member to remove from the whitelist."
+                "user": "対象に含めるメンバー。"
             },
             "texts": {
-                "not_whitelisted": "{mention} is not whitelisted.",
-                "unwhitelisted": "{mention} was removed from the global-chat whitelist."
+                "not_whitelisted": "{mention}はすでにモデレーション対象に入っています。",
+                "unwhitelisted": "{mention}をモデレーション対象に含めました。"
             }
         },
         "whitelist_list": {
-            "description": "List members exempt from global-chat content moderation.",
+            "description": "モデレーション対象から除外されているユーザーの一覧を取得します。",
             "embeds": {
                 "default": {
-                    "title": "Global-chat moderation whitelist",
-                    "description": "No members are whitelisted."
+                    "title": "ホワイトリスト一覧",
+                    "description": "まだ誰も入ってません。"
                 }
             }
         }
@@ -946,6 +946,21 @@
             }
         }
     },
+    "logs": {
+        "description": "このサーバーの監査ログチャンネルを設定しよう！ :3",
+        "disable": {
+            "description": "サーバー全体の監査ログを無効にするよ。"
+        },
+        "channel": {
+            "description": "サーバー全体の監査ログチャンネルを設定しよう！ :3",
+            "parameters": {
+                "channel": "監査ログを送るテキストチャンネルだよ。"
+            }
+        },
+        "status": {
+            "description": "サーバー全体の監査ログ設定を表示するよ。"
+        }
+    },
     "message": {
         "description": "メッセージでいろいろ遊んじゃおう！ :3",
         "direct_message": {
@@ -991,6 +1006,10 @@
             "not_text_channel": "テキストチャンネルではありません"
         },
         "purge": {
+            "parameters": {
+                "all_messages": "すべてのメッセージ",
+                "limit": "削除する最大のメッセージ数"
+            },
             "description": "指定した数の最近のメッセージをお掃除！ >:D"
         },
         "say": {
@@ -1010,7 +1029,10 @@
     },
     "midi": {
         "convert": {
-            "description": "アップロードしたMIDIファイルをMP3に変換するよ！ :3"
+            "description": "アップロードしたMIDIファイルをMP3に変換するよ！ :3",
+            "parameters": {
+                "attachment": "MP3に変換するMIDIファイルだよ。"
+            }
         },
         "description": "MIDIファイル関連のコマンドだよ！ :3"
     },
@@ -1077,6 +1099,7 @@
                 }
             },
             "user": {
+                "description": "ユーザー専用の管理用コマンドだよ！ :3",
                 "serverban": {
                     "description": "このサーバーへの再参加を禁止します。",
                     "texts": {
@@ -1255,7 +1278,18 @@
         "asset": {
             "description": "Roblox Creator Store のアセットを探索します！ :3",
             "search": {
-                "description": "Creator Store からアセットを検索します！ :3"
+                "description": "Creator Store からアセットを検索します！ :3",
+                "choices": {
+                    "category": {
+                        "audio": "オーディオ",
+                        "model": "モデル",
+                        "decal": "デカール",
+                        "meshpart": "メッシュパーツ",
+                        "font": "フォント",
+                        "plugin": "プラグイン",
+                        "video": "ビデオ"
+                    }
+                }
             },
             "info": {
                 "description": "Creator Store アセットの詳細情報を表示します！ :3"
@@ -1758,6 +1792,12 @@
             },
             "parameters": {
                 "message_type": "参加メッセージと脱退メッセージのどちらをテストするか選んでね！"
+            },
+            "choices": {
+                "message_type": {
+                    "join": "参加メッセージ",
+                    "leave": "退出メッセージ"
+                }
             }
         }
     }
