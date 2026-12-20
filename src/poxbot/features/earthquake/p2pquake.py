@@ -35,7 +35,10 @@ from pydantic import (
 )
 from pytz import timezone
 
+from ...core.cache import Cache
 from ...infrastructure.logger.setup import get_logger
+from ...infrastructure.metrics.http import create_http_trace_config
+from ...shared.utils.metrics import Metrics
 
 API_BASE_URL = 'https://api.p2pquake.net/v2'
 JST = timezone('Asia/Tokyo')
@@ -248,6 +251,7 @@ class P2PQuakeManager:
         self,
         *,
         session: aiohttp.ClientSession | None = None,
+        metrics: Metrics | None = None,
         base_url: str = API_BASE_URL,
         timeout: aiohttp.ClientTimeout | None = None,
         cache_size: int = 100,
@@ -261,6 +265,7 @@ class P2PQuakeManager:
             display_name='P2PQuakeManager',
         )
 
+        self._metrics = metrics
         self._session = session
         self._owns_session = session is None
         self._base_url = base_url.rstrip('/')
@@ -271,7 +276,12 @@ class P2PQuakeManager:
         )
 
         self._cache_size = cache_size
-        self._events: OrderedDict[str, P2PEvent] = OrderedDict()
+        self._events = Cache(
+            ttl=None,
+            namespace='p2pquake',
+            max_memory_entries=cache_size,
+            eviction_policy='fifo',
+        )
         self._ws_task: asyncio.Task[None] | None = None
 
         self._initial_history_loaded = False
@@ -279,9 +289,15 @@ class P2PQuakeManager:
     @property
     def cached_events(self) -> tuple[P2PEvent, ...]:
         """Return a snapshot of cached events, newest first."""
+        events = [
+            value
+            for _, value in self._events.snapshot_items()
+            if isinstance(value, (JMAQuake, JMATsunami, EEW))
+        ]
+
         return tuple(
             sorted(
-                self._events.values(),
+                events,
                 key=lambda event: event.time,
                 reverse=True,
             )
@@ -326,16 +342,10 @@ class P2PQuakeManager:
 
     def _cache_event(self, event: P2PEvent) -> bool:
         """Cache an event; return False if its ID was already seen."""
-        if event.id in self._events:
-            return False
-
-        self._events[event.id] = event
-        self._events.move_to_end(event.id, last=False)
-
-        while len(self._events) > self._cache_size:
-            self._events.popitem(last=True)
-
-        return True
+        return self._events.set_if_absent(
+            event.id,
+            event,
+        )
 
     def _websocket_url(self) -> str:
         base_url = self._base_url.rstrip('/')
@@ -645,7 +655,21 @@ class P2PQuakeManager:
 
     async def _get_session(self) -> aiohttp.ClientSession:
         if self._session is None or self._session.closed:
-            self._session = aiohttp.ClientSession(timeout=self._timeout)
+            trace_configs = (
+                [
+                    create_http_trace_config(
+                        self._metrics,
+                        client='p2pquake',
+                    ),
+                ]
+                if self._metrics is not None
+                else []
+            )
+
+            self._session = aiohttp.ClientSession(
+                timeout=self._timeout,
+                trace_configs=trace_configs,
+            )
             self._owns_session = True
 
         return self._session

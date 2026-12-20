@@ -150,7 +150,7 @@ class PoxBot(commands.AutoShardedBot):
 
         self.add_check(self._check_prefix_botban)
 
-        self.resources = ResourceManager()
+        self.resources = ResourceManager(metrics=self.metrics)
         self.runtime = RuntimeState()
         self.spam = AntiSpamManager(self.database)
         self.constants = BotConstants()
@@ -171,7 +171,10 @@ class PoxBot(commands.AutoShardedBot):
         self.counter_manager = CounterManager(self)
         self.tasks = TaskManager()
 
-        self.quake_manager = P2PQuakeManager(cache_size=100)
+        self.quake_manager = P2PQuakeManager(
+            metrics=self.metrics,
+            cache_size=100,
+        )
 
         self.tree.on_error = self._on_tree_error
 

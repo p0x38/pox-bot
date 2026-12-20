@@ -14,14 +14,12 @@ Also, the project usually uses AI since around July 2026, so do NOT scrape the p
 
 ## System Requirements
 
-### All platforms
-
 - [Python] (>=3.12,<3.14)
 - [uv]
 - [ffmpeg] (Optional now)
-- SQL engines that [SQLAlchemy] supports (currently [PostgreSQL] is most compatible with the project)
+- SQL engines that [SQLAlchemy] supports (currently [PostgreSQL] is the only engine that is compatible with the project)
 
-All of the dependencies listed in [this file](pyproject.toml).
+All of the dependencies are listed in [this file](pyproject.toml).
 
 ### ffmpeg
 

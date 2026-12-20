@@ -242,3 +242,72 @@ def test_disk_inspection_ignores_corrupt_records(tmp_path: Path) -> None:
         assert stats.disk_items == 1
         assert stats.total_items == 1
         assert not corrupt_path.exists()
+
+
+def test_fifo_eviction() -> None:
+    with Cache(
+        max_memory_entries=2,
+        eviction_policy='fifo',
+    ) as cache:
+        cache.set('first', 1)
+        cache.set('second', 2)
+
+        # Accessing the first entry must not refresh its FIFO position.
+        assert cache.get('first') == 1
+
+        cache.set('third', 3)
+
+        assert cache.get('first') is None
+        assert cache.get('second') == 2
+        assert cache.get('third') == 3
+
+
+def test_fifo_update_preserves_insertion_order() -> None:
+    with Cache(
+        max_memory_entries=2,
+        eviction_policy='fifo',
+    ) as cache:
+        cache.set('first', 1)
+        cache.set('second', 2)
+
+        # Updating an entry must not make it newer.
+        cache.set('first', 10)
+
+        cache.set('third', 3)
+
+        assert cache.get('first') is None
+        assert cache.get('second') == 2
+        assert cache.get('third') == 3
+
+
+def test_set_if_absent() -> None:
+    with Cache() as cache:
+        assert cache.set_if_absent('key', 'first')
+        assert not cache.set_if_absent('key', 'second')
+
+        assert cache.get('key') == 'first'
+
+
+def test_set_if_absent_replaces_expired_entry() -> None:
+    with Cache() as cache:
+        cache.set('key', 'expired', ttl=0)
+
+        assert cache.set_if_absent('key', 'new')
+        assert cache.get('key') == 'new'
+
+
+def test_snapshot_items_includes_disk_entries(tmp_path: Path) -> None:
+    with Cache(
+        directory=tmp_path,
+        namespace='snapshot-test',
+        max_memory_entries=1,
+    ) as cache:
+        cache.set('first', 1)
+        cache.set('second', 2)
+
+        items = dict(cache.snapshot_items())
+
+        assert items == {
+            'first': 1,
+            'second': 2,
+        }

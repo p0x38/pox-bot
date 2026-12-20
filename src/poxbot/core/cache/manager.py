@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from faulthandler import is_enabled
 import math
 import tempfile
 import time
@@ -11,7 +12,7 @@ from typing import TypeVar, cast
 from .backends.disk import DiskBackend
 from .backends.memory import MemoryBackend
 from .entry import CacheEntry
-from .protocols import CacheBackend, CacheKey, Serializer
+from .protocols import CacheBackend, CacheKey, EvictionPolicy, Serializer
 from .registry import CacheStats, cache_manager
 from .serializers import OrjsonSerializer
 
@@ -34,6 +35,7 @@ class Cache:
         temporary: bool = False,
         namespace: str = 'default',
         max_memory_entries: int = 1024,
+        eviction_policy: EvictionPolicy = 'lru',
         serializer: Serializer | None = None,
     ) -> None:
         self._validate_ttl(ttl)
@@ -43,7 +45,10 @@ class Cache:
 
         self.ttl = ttl
         self.namespace = namespace
-        self._memory = MemoryBackend(max_memory_entries)
+        self._memory = MemoryBackend(
+            max_memory_entries,
+            eviction_policy=eviction_policy,
+        )
         self._disk: CacheBackend | None = None
         self._lock = RLock()
         self._closed = False
@@ -184,6 +189,53 @@ class Cache:
 
             self._memory.set_entry(key, entry)
 
+    def set_if_absent(
+        self,
+        key: CacheKey,
+        value: object,
+        priority: int = 0,
+        *,
+        ttl: float | _DefaultTTL | None = _DEFAULT_TTL,
+    ) -> bool:
+        """Insert an entry only when no live entry exists.
+        
+        Returns:
+            True if the entry was inserted, otherwise False.
+        """
+        self._validate_key(key)
+
+        effective_ttl = self.ttl if isinstance(ttl, _DefaultTTL) else ttl
+        self._validate_ttl(effective_ttl)
+
+        if isinstance(priority, bool) or not isinstance(priority, int):
+            raise ValueError('priority must be an integer')
+
+        stored_at = time.time()
+
+        entry = CacheEntry(
+            value=value,
+            stored_at=stored_at,
+            expires_at=(
+                stored_at + effective_ttl
+                if effective_ttl is not None
+                else None
+            ),
+            priority=priority,
+        )
+
+        with self._lock:
+            self._ensure_open()
+
+            if self._get_entry_unlocked(key) is not None:
+                return False
+
+            if self._disk is not None:
+                self._disk.set_entry(key, entry)
+
+            self._memory.set_entry(key, entry)
+
+            return True
+
     def get_or_set(
         self,
         key: CacheKey,
@@ -257,6 +309,34 @@ class Cache:
 
                 result[key] = self._describe(entry)
             return result
+
+    def snapshot_items(self) -> tuple[tuple[CacheKey, object], ...]:
+        """Return a snapshot of all live entries across both cache tiers."""
+        with self._lock:
+            self._ensure_open()
+
+            values: dict[CacheKey, object] = {}
+
+            for key, entry in self._memory.snapshot():
+                if entry.is_expired():
+                    self._memory.delete(key)
+                    continue
+
+                values[key] = entry.value
+
+            if self._disk is not None:
+                for key in self._disk.live_keys():
+                    if key in values:
+                        continue
+
+                    entry = self._disk.get_entry(key)
+
+                    if entry is None or entry.is_expired():
+                        continue
+
+                    values[key] = entry.value
+
+            return tuple(values.items())
 
     @staticmethod
     def _describe(entry: CacheEntry) -> dict[str, object]:

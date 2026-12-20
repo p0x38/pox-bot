@@ -11,11 +11,14 @@ from psutil import Process
 from urlextract import URLExtract
 
 from ..core.cache import Cache
+from ..infrastructure.metrics.http import create_http_trace_config
 from ..persistence.models.contributor import ContributorItem
+from ..shared.utils.metrics import Metrics
 
 
 class ResourceManager:
-    def __init__(self):
+    def __init__(self, metrics: Metrics | None = None):
+        self._metrics = metrics
         self.session: ClientSession | None = None
 
         self.url_extractor = URLExtract()
@@ -30,7 +33,18 @@ class ResourceManager:
         self.assets_path = self.root_path / 'assets'
 
     async def initialize(self):
-        self.session = ClientSession()
+        trace_configs = (
+            [
+                create_http_trace_config(
+                    self._metrics,
+                    client='shared',
+                ),
+            ]
+            if self._metrics is not None
+            else []
+        )
+
+        self.session = ClientSession(trace_configs=trace_configs)
 
         if not self.assets_path.exists():
             self.assets_path.mkdir(parents=True, exist_ok=True)

@@ -1,8 +1,9 @@
-from typing import Protocol
+from typing import Literal, Protocol
 
 from .entry import CacheEntry
 
 type CacheKey = str | int
+type EvictionPolicy = Literal['lru', 'fifo']
 
 
 class Serializer(Protocol):
