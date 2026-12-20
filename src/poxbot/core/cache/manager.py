@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from faulthandler import is_enabled
 import math
 import tempfile
 import time
@@ -198,7 +197,7 @@ class Cache:
         ttl: float | _DefaultTTL | None = _DEFAULT_TTL,
     ) -> bool:
         """Insert an entry only when no live entry exists.
-        
+
         Returns:
             True if the entry was inserted, otherwise False.
         """
@@ -216,9 +215,7 @@ class Cache:
             value=value,
             stored_at=stored_at,
             expires_at=(
-                stored_at + effective_ttl
-                if effective_ttl is not None
-                else None
+                stored_at + effective_ttl if effective_ttl is not None else None
             ),
             priority=priority,
         )
