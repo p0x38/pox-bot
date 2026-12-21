@@ -3,7 +3,7 @@ import logging
 from contextlib import ExitStack, closing
 from logging import getLogger
 from logging.handlers import QueueListener
-from queue import Queue
+from queue import Full, Queue
 
 from textual.widgets import RichLog
 
@@ -35,7 +35,10 @@ class BoundedHandler(ContextQueueHandler):
             self.dropped += 1
             return
 
-        self.queue.put_nowait(record)
+        try:
+            self.queue.put_nowait(record)
+        except Full:
+            self.dropped += 1
 
     def detach(self) -> None:
         getLogger().removeHandler(self)

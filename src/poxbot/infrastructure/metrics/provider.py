@@ -11,6 +11,29 @@ from opentelemetry.sdk.trace.sampling import ParentBasedTraceIdRatio
 
 from ...config.schema import TraceConfig
 
+OTLP_EXPORT_TIMEOUT_SECONDS = 10.0
+OTLP_EXPORT_TIMEOUT_MILLISECONDS = 10_000
+
+
+def _resolve_endpoint(
+    explicit: str | None,
+    fallback: str | None,
+) -> str | None:
+    endpoint = fallback if explicit is None else explicit
+
+    if endpoint is None:
+        return None
+
+    endpoint = endpoint.strip()
+
+    if not endpoint:
+        return None
+
+    if not endpoint.startswith(('http://', 'https://')):
+        endpoint = f'http://{endpoint}'
+
+    return endpoint
+
 
 def setup_otel(config: TraceConfig, service_name: str):
     resource = Resource(
@@ -23,14 +46,19 @@ def setup_otel(config: TraceConfig, service_name: str):
     sampler = ParentBasedTraceIdRatio(config.sampling_ratio)
     tracer_provider = TracerProvider(resource=resource, sampler=sampler)
 
-    trace_endpoint = config.otlp_traces_endpoint or config.opentelemetry_endpoint
-    if trace_endpoint:
-        if not trace_endpoint.startswith(('http://', 'https://')):
-            trace_endpoint = f'http://{trace_endpoint}'
+    trace_endpoint = _resolve_endpoint(
+        config.otlp_traces_endpoint,
+        config.opentelemetry_endpoint,
+    )
 
+    if trace_endpoint:
         tracer_provider.add_span_processor(
             BatchSpanProcessor(
-                OTLPSpanExporter(endpoint=trace_endpoint, insecure=config.insecure),
+                OTLPSpanExporter(
+                    endpoint=trace_endpoint,
+                    insecure=config.insecure,
+                    timeout=OTLP_EXPORT_TIMEOUT_SECONDS,
+                ),
                 max_queue_size=config.max_batch_size * 4,
                 max_export_batch_size=config.max_batch_size,
                 schedule_delay_millis=config.export_interval_ms,
@@ -41,15 +69,20 @@ def setup_otel(config: TraceConfig, service_name: str):
 
     readers = []
 
-    metrics_endpoint = config.otlp_metrics_endpoint or config.opentelemetry_endpoint
+    metrics_endpoint = _resolve_endpoint(
+        config.otlp_metrics_endpoint,
+        config.opentelemetry_endpoint,
+    )
     if metrics_endpoint:
-        if not metrics_endpoint.startswith(('http://', 'https://')):
-            metrics_endpoint = f'http://{metrics_endpoint}'
-
         readers.append(
             PeriodicExportingMetricReader(
-                OTLPMetricExporter(endpoint=metrics_endpoint, insecure=config.insecure),
+                OTLPMetricExporter(
+                    endpoint=metrics_endpoint,
+                    insecure=config.insecure,
+                    timeout=OTLP_EXPORT_TIMEOUT_SECONDS,
+                ),
                 export_interval_millis=config.export_interval_ms,
+                export_timeout_millis=OTLP_EXPORT_TIMEOUT_MILLISECONDS,
             ),
         )
 

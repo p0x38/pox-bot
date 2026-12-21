@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import copy
 import logging
+import sys
 from asyncio import AbstractEventLoop
 from logging.handlers import QueueHandler, TimedRotatingFileHandler
 from pathlib import Path
+from time import monotonic
 from typing import TYPE_CHECKING, Any
 
 import logging_loki
@@ -182,6 +184,152 @@ def create_file_handler(
     return handler
 
 
+class ResilientLokiHandler(logging_loki.LokiHandler):
+    CONNECT_TIMEOUT_SECONDS = 3.05
+    READ_TIMEOUT_SECONDS = 5.0
+
+    INITIAL_BACKOFF_SECONDS = 1.0
+    MAX_BACKOFF_SECONDS = 60.0
+
+    DIAGNOSTIC_INTERVAL_SECONDS = 30.0
+
+    def __init__(
+        self,
+        *args: Any,
+        connect_timeout: float = CONNECT_TIMEOUT_SECONDS,
+        read_timeout: float = READ_TIMEOUT_SECONDS,
+        initial_backoff: float = INITIAL_BACKOFF_SECONDS,
+        max_backoff: float = MAX_BACKOFF_SECONDS,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(*args, **kwargs)
+
+        if (
+            min(
+                connect_timeout,
+                read_timeout,
+                initial_backoff,
+                max_backoff,
+            )
+            <= 0
+        ):
+            raise ValueError(
+                'Loki timeouts and backoff values must be positive.',
+            )
+
+        if initial_backoff > max_backoff:
+            raise ValueError(
+                'Initial backoff cannot exceed maximum backoff.',
+            )
+
+        self.connect_timeout = connect_timeout
+        self.read_timeout = read_timeout
+        self.initial_backoff = initial_backoff
+        self.max_backoff = max_backoff
+
+        self._consecutive_failures = 0
+        self._retry_after = 0.0
+        self._last_diagnostic = 0.0
+
+        self.dropped_records = 0
+        self._unreported_dropped_records = 0
+
+    @staticmethod
+    def _write_diagnostic(message: str) -> None:
+        try:
+            sys.stderr.write(f'[LokiHandler] {message}\n')
+            sys.stderr.flush()
+        except OSError:
+            pass
+
+    def emit(self, record: logging.LogRecord) -> None:
+        now = monotonic()
+
+        if now < self._retry_after:
+            self.dropped_records += 1
+            self._unreported_dropped_records += 1
+
+            if now - self._last_diagnostic >= self.DIAGNOSTIC_INTERVAL_SECONDS:
+                self._write_diagnostic(
+                    'Retry cooldown active; dropped '
+                    f'{self._unreported_dropped_records} records.',
+                )
+                self._unreported_dropped_records = 0
+                self._last_diagnostic = now
+
+            return
+
+        try:
+            line = self.format(record)
+            payload = self.emitter.build_payload(record, line)
+
+            response = self.emitter.session.post(
+                self.emitter.url,
+                json=payload,
+                timeout=(
+                    self.connect_timeout,
+                    self.read_timeout,
+                ),
+            )
+
+            try:
+                if response.status_code != self.emitter.success_response_code:
+                    raise RuntimeError(
+                        f'Loki returned HTTP {response.status_code}.',
+                    )
+            finally:
+                response.close()
+
+        except Exception as error:
+            self._consecutive_failures += 1
+
+            exponent = min(
+                self._consecutive_failures - 1,
+                10,
+            )
+
+            backoff = min(
+                self.max_backoff,
+                self.initial_backoff * (2**exponent),
+            )
+
+            self._retry_after = now + backoff
+
+            if now - self._last_diagnostic >= self.DIAGNOSTIC_INTERVAL_SECONDS:
+                self._write_diagnostic(
+                    f'Push failed ({type(error).__name__}: {error}); '
+                    f'retrying in {backoff:.1f}s. '
+                    f'Dropped records: {self._unreported_dropped_records}.',
+                )
+
+                self._unreported_dropped_records = 0
+                self._last_diagnostic = now
+
+            return
+
+        if self._consecutive_failures:
+            self._write_diagnostic(
+                'Loki connection recovered. '
+                f'Previous failures: {self._consecutive_failures}; '
+                f'total dropped records: {self.dropped_records}.',
+            )
+
+        self._consecutive_failures = 0
+        self._retry_after = 0.0
+        self._unreported_dropped_records = 0
+
+    def close(self) -> None:
+        try:
+            if self.dropped_records:
+                self._write_diagnostic(
+                    f'Handler closed; total dropped records: {self.dropped_records}.',
+                )
+
+            self.emitter.close()
+        finally:
+            super().close()
+
+
 def create_loki_handler(
     level: int,
     settings: BotSettings,
@@ -191,7 +339,7 @@ def create_loki_handler(
     if not trace_cfg or not trace_cfg.enabled or not trace_cfg.loki_url:
         return None
 
-    handler = logging_loki.LokiHandler(
+    handler = ResilientLokiHandler(
         url=trace_cfg.loki_url,
         tags={
             'application': 'bot',

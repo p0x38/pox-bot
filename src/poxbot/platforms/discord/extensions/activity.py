@@ -1,3 +1,4 @@
+import asyncio
 import math
 import re
 from collections import Counter, defaultdict
@@ -5,6 +6,7 @@ from collections.abc import Iterable
 from datetime import datetime
 from importlib import import_module
 from random import Random
+from time import perf_counter
 from typing import Any, ClassVar
 
 import aiofiles
@@ -452,7 +454,21 @@ class ActivityCog(commands.Cog):
                     order=3,
                     japanese_tagger=self.japanese_tagger,
                 )
-                generator.train(messages)
+                training_started = perf_counter()
+                await asyncio.to_thread(
+                    generator.train,
+                    messages,
+                )
+
+                training_duration = perf_counter() - training_started
+
+                if self.bot.metrics:
+                    self.bot.metrics.record_histogram(
+                        name='poxbot_status_training_duration_seconds',
+                        description='Duration of Markov status corpus training.',
+                        value=training_duration,
+                        labels={'locale': path.stem.lower()},
+                    )
 
                 self.status_datasets.append(
                     (path.stem.lower(), messages, generator),
@@ -471,7 +487,10 @@ class ActivityCog(commands.Cog):
                 order=3,
                 japanese_tagger=self.japanese_tagger,
             )
-            generator.train(messages)
+            await asyncio.to_thread(
+                generator.train,
+                messages,
+            )
 
             self.status_datasets.append(
                 ('fallback', messages, generator),
@@ -489,7 +508,6 @@ class ActivityCog(commands.Cog):
         self.status_check_loop.cancel()
 
     async def generate_status(self) -> dict:
-        # Preserve the occasional "Watching You" activity.
         if self.rng.random() < self.watching_chance:
             return {
                 'status': Status.online,
@@ -499,14 +517,18 @@ class ActivityCog(commands.Cog):
                 ),
             }
 
-        # Pick a language independently for every text-status generation.
         index = int(
             self.rng.integers(0, len(self.status_datasets)),
         )
+
         locale, messages, generator = self.status_datasets[index]
 
+        started = perf_counter()
+        generation_status = 'error'
+
         try:
-            chosen = generator.generate(
+            chosen = await asyncio.to_thread(
+                generator.generate,
                 min_words=3,
                 max_words=14,
                 temperature=0.8,
@@ -518,19 +540,38 @@ class ActivityCog(commands.Cog):
                     'Markov generator returned an empty status.',
                 )
 
-            # self.bot.logger.info(
-            #     'Status source: MARKOV | locale=%s | status=%r',
-            #     locale,
-            #     chosen,
-            # )
-
+            generation_status = 'success'
         except (RuntimeError, ValueError):
+            generation_status = 'fallback'
+
             self.bot.logger.exception(
                 'Markov generation failed for locale %s; '
                 'falling back to a source status.',
                 locale,
             )
+
             chosen = str(self.rng.choice(messages))
+        finally:
+            elapsed = perf_counter() - started
+
+            if self.bot.metrics:
+                self.bot.metrics.record_histogram(
+                    name='poxbot_status_generation_duration_seconds',
+                    description='Duration of Markov status generation.',
+                    value=elapsed,
+                    labels={
+                        'locale': locale,
+                        'result': generation_status,
+                    },
+                )
+
+            if elapsed >= 0.1:
+                self.bot.logger.warning(
+                    'Slow status generation: %.2f ms (locale=%s result=%s)',
+                    elapsed * 1000,
+                    locale,
+                    generation_status,
+                )
 
         if (
             not any(face in chosen for face in self.cat_faces)

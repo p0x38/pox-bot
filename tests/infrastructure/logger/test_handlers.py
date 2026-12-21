@@ -1,5 +1,6 @@
 import logging
 from pathlib import Path
+from unittest.mock import MagicMock, patch
 
 import pytest
 from rich.logging import RichHandler
@@ -7,6 +8,7 @@ from rich.logging import RichHandler
 from poxbot.config.schema import BotSettings
 from poxbot.infrastructure.logger.formatters import JSONFormatter, RichFormatter
 from poxbot.infrastructure.logger.handlers import (
+    ResilientLokiHandler,
     create_console_handler,
     create_file_handler,
 )
@@ -93,5 +95,57 @@ def test_create_console_handler_configures_soft_wrap() -> None:
 
     assert isinstance(handler, RichHandler)
     assert handler.console.soft_wrap is True
+
+    handler.close()
+
+
+def test_loki_handler_uses_timeout_and_backoff() -> None:
+    handler = ResilientLokiHandler(
+        url='http://127.0.0.1:3100/loki/api/v1/push',
+        tags={'application': 'test'},
+        version='1',
+    )
+
+    emitter = MagicMock()
+    emitter.url = 'http://127.0.0.1:3100/loki/api/v1/push'
+    emitter.success_response_code = 204
+    emitter.build_payload.return_value = {'streams': []}
+
+    response = MagicMock()
+    response.status_code = 500
+
+    emitter.session.post.return_value = response
+
+    handler.emitter = emitter
+    handler.setFormatter(
+        logging.Formatter('%(message)s'),
+    )
+
+    record = logging.makeLogRecord(
+        {
+            'name': 'test',
+            'levelno': logging.ERROR,
+            'levelname': 'ERROR',
+            'msg': 'Test Loki failure',
+            'args': (),
+        }
+    )
+
+    with patch(
+        'poxbot.infrastructure.logger.handlers.monotonic',
+        side_effect=(100.0, 100.5),
+    ):
+        handler.emit(record)
+        handler.emit(record)
+
+    emitter.session.post.assert_called_once_with(
+        emitter.url,
+        json={'streams': []},
+        timeout=(3.05, 5.0),
+    )
+
+    assert handler.dropped_records == 1
+
+    response.close.assert_called_once()
 
     handler.close()

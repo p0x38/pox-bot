@@ -1,5 +1,4 @@
 import cProfile
-import gc
 from datetime import datetime
 from os import getenv
 from time import perf_counter
@@ -326,9 +325,6 @@ class PoxBot(commands.AutoShardedBot):
                     'users': sum(g.member_count or 0 for g in guilds),
                 },
             )
-
-        gc.collect()
-        self.logger.debug('Successfully ran garbage collection')
 
     async def on_message(self, message: Message) -> None:
         if message.author == self.user or message.mention_everyone:
