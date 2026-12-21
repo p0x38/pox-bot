@@ -192,6 +192,29 @@ class Metrics:
         self._dynamic_histograms: dict[str, Any] = {}
         self._prometheus_server_started = False
 
+    @staticmethod
+    def _apply_span_attributes(
+        span: Any,
+        attributes: dict[str, Any],
+    ) -> None:
+        from ...infrastructure.logger.context import (  # ruff: ignore[import-outside-top-level]
+            get_extension,
+            get_request_id,
+        )
+
+        request_id = get_request_id()
+        extension = get_extension()
+
+        if request_id is not None:
+            span.set_attribute('poxbot.request.id', request_id)
+
+        if extension is not None:
+            span.set_attribute('poxbot.extension.name', extension)
+
+        for key, value in attributes.items():
+            if value is not None:
+                span.set_attribute(key, value)
+
     def start_server(self):
         if self._prometheus_server_started:
             return
@@ -283,15 +306,13 @@ class Metrics:
     @contextmanager
     def span(self, name: str, **attributes) -> Generator[Any, None, None]:
         with self.tracer.start_as_current_span(name) as span:
-            for key, value in attributes.items():
-                span.set_attribute(key, value)
+            self._apply_span_attributes(span, attributes)
             yield span
 
     @asynccontextmanager
     async def span_async(self, name: str, **attributes):
         with self.tracer.start_as_current_span(name) as span:
-            for key, value in attributes.items():
-                span.set_attribute(key, value)
+            self._apply_span_attributes(span, attributes)
             yield span
 
 

@@ -1,5 +1,3 @@
-import asyncio
-from collections import defaultdict
 from collections.abc import Callable
 from copy import deepcopy
 from datetime import UTC, datetime
@@ -14,6 +12,7 @@ from sqlalchemy.orm.attributes import flag_modified
 from ...core.cache import Cache
 from ...shared.bases import BaseDatabase
 from ...shared.bases.base_orm_model import Base
+from ...shared.utils.keyed_lock import KeyedLockPool
 from ..models.global_chat_moderation_orm import GlobalChatModerationCase
 from ..models.guild_settings_v2 import GuildConfigV2
 from ..models.guild_settings_v2_orm import ActiveTicket, GuildSettings
@@ -32,9 +31,7 @@ class GuildSettingsDatabase(BaseDatabase):
         super().__init__(bot, dsn)
         self._cache = Cache(ttl=500)
         self._moderation_entries_cache = Cache(ttl=5)
-        self._config_locks: defaultdict[int, asyncio.Lock] = defaultdict(
-            asyncio.Lock,
-        )
+        self._config_locks: KeyedLockPool[int] = KeyedLockPool()
 
     def invalidate_config_cache(self) -> None:
         """Clear cached guild configuration after external database mutations."""
@@ -297,7 +294,7 @@ class GuildSettingsDatabase(BaseDatabase):
         session.add(entry)
 
     async def get_config(self, guild_id: int) -> GuildConfigV2:
-        async with self._config_locks[guild_id]:
+        async with self._config_locks.hold(guild_id):
             cached = self._cache.get(guild_id)
 
             if cached is not None:
@@ -313,7 +310,7 @@ class GuildSettingsDatabase(BaseDatabase):
             return config
 
     async def update_config(self, guild_id: int, config: GuildConfigV2):
-        async with self._config_locks[guild_id]:
+        async with self._config_locks.hold(guild_id):
             config_copy = deepcopy(config)
 
             async with self.async_session() as session, session.begin():
@@ -645,7 +642,7 @@ class GuildSettingsDatabase(BaseDatabase):
             tuple[_MutationResult, str | None],
         ],
     ) -> tuple[GuildConfigV2, _MutationResult, str | None]:
-        async with self._config_locks[guild_id]:
+        async with self._config_locks.hold(guild_id):
             async with self.async_session() as session, session.begin():
                 db_record = await session.get(
                     GuildSettings,

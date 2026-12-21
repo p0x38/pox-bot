@@ -204,24 +204,45 @@ class BaseDatabase(ABC):  # ruff: ignore[abstract-base-class-without-abstract-me
         metrics_mgr: Metrics | None = getattr(self.bot, 'metrics', None)
 
         span_context = (
-            metrics_mgr.span_async('poxbot_database_run_query', query=query_label)
+            metrics_mgr.span_async(
+                'database.query',
+                **{
+                    'db.system.name': self.engine.dialect.name,
+                    'db.operation.name': query_label.lower(),
+                    'poxbot.database.method': 'run_query',
+                },
+            )
             if metrics_mgr
             else nullcontext()
         )
 
-        async with span_context:
+        async with span_context as span:
             start_time = perf_counter()
             status = 'success'
+
             try:
                 async with self.async_session() as session, session.begin():
-                    result = await session.execute(text(query), params or {})
-                    return result.mappings().all()
+                    result = await session.execute(
+                        text(query),
+                        params or {},
+                    )
+
+                    rows = result.mappings().all()
+
+                    if span is not None:
+                        span.set_attribute(
+                            'db.response.returned_rows',
+                            len(rows),
+                        )
+
+                    return rows
             except Exception:
                 status = 'error'
                 raise
             finally:
                 if metrics_mgr:
                     latency = perf_counter() - start_time
+
                     metrics_mgr.record_histogram(
                         name='poxbot_database_query_duration_seconds',
                         description='Database query execution time in seconds',
@@ -233,10 +254,14 @@ class BaseDatabase(ABC):  # ruff: ignore[abstract-base-class-without-abstract-me
                         },
                         unit='s',
                     )
+
                     metrics_mgr.increment_counter(
                         name='poxbot_database_queries_total',
                         description='Total number of executed database queries',
-                        labels={'operation': 'run_query', 'status': status},
+                        labels={
+                            'operation': 'run_query',
+                            'status': status,
+                        },
                     )
 
     async def execute_query(self, query: str, params: dict | None = None):
@@ -250,14 +275,22 @@ class BaseDatabase(ABC):  # ruff: ignore[abstract-base-class-without-abstract-me
         metrics_mgr: Metrics | None = getattr(self.bot, 'metrics', None)
 
         span_context = (
-            metrics_mgr.span_async('poxbot_database_run_query', query=query_label)
+            metrics_mgr.span_async(
+                'database.query',
+                **{
+                    'db.system.name': self.engine.dialect.name,
+                    'db.operation.name': query_label.lower(),
+                    'poxbot.database.method': 'execute_query',
+                },
+            )
             if metrics_mgr
-            else asynccontextmanager(lambda: (yield))()
+            else nullcontext()
         )
 
         async with span_context:
             start_time = perf_counter()
             status = 'success'
+
             try:
                 async with self.async_session() as session, session.begin():
                     await session.execute(text(query), params or {})
@@ -267,6 +300,7 @@ class BaseDatabase(ABC):  # ruff: ignore[abstract-base-class-without-abstract-me
             finally:
                 if metrics_mgr:
                     latency = perf_counter() - start_time
+
                     metrics_mgr.record_histogram(
                         name='poxbot_database_query_duration_seconds',
                         description='Database query execution time in seconds',
@@ -278,10 +312,14 @@ class BaseDatabase(ABC):  # ruff: ignore[abstract-base-class-without-abstract-me
                         },
                         unit='s',
                     )
+
                     metrics_mgr.increment_counter(
                         name='poxbot_database_queries_total',
                         description='Total number of executed database queries',
-                        labels={'operation': 'execute_query', 'status': status},
+                        labels={
+                            'operation': 'execute_query',
+                            'status': status,
+                        },
                     )
 
     @asynccontextmanager

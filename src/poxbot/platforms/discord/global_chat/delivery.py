@@ -474,15 +474,34 @@ class GlobalChatDelivery:
                 while (guild := next(guild_iterator, None)) is not None:
                     async with semaphore:
                         try:
-                            await self._dispatch_to_guild(
-                                guild,
-                                original,
-                                embed=embed,
-                                content_text=content_text,
-                                safe_display_name=safe_display_name,
-                                server_name=server_name,
-                                reply_replicas=reply_replicas,
-                            )
+                            if self.bot.metrics:
+                                async with self.bot.metrics.span_async(
+                                    'global_chat.delivery',
+                                    **{
+                                        'poxbot.global_chat.destination_guild_id': str(
+                                            guild.id
+                                        ),
+                                    },
+                                ):
+                                    await self._dispatch_to_guild(
+                                        guild,
+                                        original,
+                                        embed=embed,
+                                        content_text=content_text,
+                                        safe_display_name=safe_display_name,
+                                        server_name=server_name,
+                                        reply_replicas=reply_replicas,
+                                    )
+                            else:
+                                await self._dispatch_to_guild(
+                                    guild,
+                                    original,
+                                    embed=embed,
+                                    content_text=content_text,
+                                    safe_display_name=safe_display_name,
+                                    server_name=server_name,
+                                    reply_replicas=reply_replicas,
+                                )
                         except Exception:
                             self.logger.exception(
                                 'Failed to broadcast message %s to guild %s',
@@ -498,11 +517,17 @@ class GlobalChatDelivery:
                 *(worker() for _ in range(worker_count)),
             )
 
+        destination_count = max(0, len(self.bot.guilds) - 1)
+
         if self.bot.metrics:
             async with self.bot.metrics.span_async(
-                'poxbot_global_chat_broadcast',
-                origin_guild=str(original.guild.id),
-                message_id=str(original.id),
+                'global_chat.broadcast',
+                **{
+                    'poxbot.global_chat.origin_guild_id': str(original.guild.id),
+                    'poxbot.global_chat.destination_count': destination_count,
+                    'poxbot.global_chat.attachment_count': len(original.attachments),
+                    'poxbot.global_chat.is_reply': reference is not None,
+                },
             ):
                 await _dispatch_broadcast()
         else:

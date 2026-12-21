@@ -80,6 +80,8 @@ class Bootstrap:
         return PoxBot(
             context=context,
             intents=Intents.all(),
+            chunk_guilds_at_startup=False,
+            guild_ready_timeout=6,
             command_prefix=commands.when_mentioned_or(
                 context.settings.bot_config.bot_prefix
             ),

@@ -110,16 +110,22 @@ class TextTransformManager:
 
         span_ctx = (
             self.metrics_service.span(
-                f'poxbot_text_transformer_transform:{name}',
-                **labels,
+                'text_transform.transform',
+                **{
+                    'poxbot.text_transform.name': name,
+                    'poxbot.text_transform.decode': request.decode,
+                    'poxbot.text_transform.input_length': len(request.text),
+                },
             )
             if self.metrics_service
             else nullcontext()
         )
 
         with span_ctx as span:
-            if hasattr(span, 'set_attribute'):
-                span.set_attribute('text.chars_in', len(request.text))  # pyright: ignore[reportOptionalMemberAccess]
+            if span is not None and hasattr(span, 'set_attribute'):
+                span.set_attribute(
+                    'poxbot.text_transform.input-length', len(request.text)
+                )
 
             request = self.create_request(
                 name,
@@ -129,9 +135,15 @@ class TextTransformManager:
             )
             result = self._transformers[name].transform(request, context=context)
 
-            if hasattr(span, 'set_attribute'):
-                span.set_attribute('text.chars_out', result.output_length)  # pyright: ignore[reportOptionalMemberAccess]
-                span.set_attribute('transformer.duration_ms', result.metrics.elapsed_ms)  # pyright: ignore[reportOptionalMemberAccess]
+            if span is not None and hasattr(span, 'set_attribute'):
+                span.set_attribute(
+                    'poxbot.text_transform.output_length',
+                    result.output_length,
+                )
+                span.set_attribute(
+                    'poxbot.text_transform.duration_ms',
+                    result.metrics.elapsed_ms,
+                )
 
             if self.metrics_service:
                 self.metrics_service.increment_counter(
@@ -171,8 +183,11 @@ class TextTransformManager:
         """Sequentially execute a chain of multiple text transformations."""
         pipe_ctx = (
             self.metrics_service.span(
-                'poxbot_text_pipeline_execution',
-                steps_count=len(steps),
+                'text_transform.pipeline',
+                **{
+                    'poxbot.text_transform.steps_count': len(steps),
+                    'poxbot.text_transform.decode': request.decode,
+                },
             )
             if self.metrics_service
             else nullcontext()

@@ -116,6 +116,8 @@ class PoxBot(commands.AutoShardedBot):
                 Expected to optionally contain 'root_path'.
         """
         kwargs.setdefault('tree_cls', ModerationCommandTree)
+        kwargs.setdefault('max_messages', 500)
+
         super().__init__(*args, **kwargs)
         self.should_restart = False
         self.context = context

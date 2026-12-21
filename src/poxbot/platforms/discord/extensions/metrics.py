@@ -4,6 +4,7 @@ from time import perf_counter
 
 from discord import Interaction, InteractionType, Message, app_commands
 from discord.ext import commands, tasks
+from opentelemetry import trace
 
 from ....application.bot import PoxBot
 
@@ -61,6 +62,22 @@ class OpenTelemetryMetrics(commands.Cog):
         cmd_name = (
             interaction.command.qualified_name if interaction.command else 'unknown'
         )
+
+        span = trace.get_current_span()
+
+        if span.is_recording():
+            span.set_attribute(
+                'poxbot.discord.command.status',
+                'error',
+            )
+            span.set_attribute(
+                'error.type',
+                full_error_string,
+            )
+            span.record_exception(original_error or error)
+            span.set_status(
+                trace.Status(trace.StatusCode.ERROR),
+            )
 
         if self.bot.metrics:
             self.bot.metrics.increment_counter(
@@ -134,6 +151,18 @@ class OpenTelemetryMetrics(commands.Cog):
         start = interaction.extras.pop('start_time', None)
         if start:
             duration = perf_counter() - start
+
+            span = trace.get_current_span()
+
+            if span.is_recording():
+                span.set_attribute(
+                    'poxbot.discord.command.status',
+                    'success',
+                )
+                span.set_attribute(
+                    'poxbot.discord.command.duration_seconds',
+                    duration,
+                )
 
             if self.bot.metrics:
                 self.bot.metrics.record_histogram(

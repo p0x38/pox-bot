@@ -1,4 +1,6 @@
-from discord import Interaction, app_commands
+from discord import Interaction, InteractionType, app_commands
+
+from ..infrastructure.logger.context import start_request
 
 
 class ModerationCommandTree(app_commands.CommandTree):
@@ -25,3 +27,41 @@ class ModerationCommandTree(app_commands.CommandTree):
             ephemeral=True,
         )
         return False
+
+    async def _call(self, interaction: Interaction) -> None:
+        if interaction.type is InteractionType.autocomplete:
+            await super()._call(interaction)
+            return
+
+        request_id = start_request()
+
+        command = interaction.command
+        metrics = getattr(interaction.client, 'metrics', None)
+
+        if command is None or metrics is None:
+            await super()._call(interaction)
+            return
+
+        command_name = getattr(command, 'qualified_name', command.name)
+
+        attributes = {
+            'poxbot.request.id': request_id,
+            'poxbot.discord.command.name': command_name,
+            'poxbot.discord.command.kind': type(command).__name__,
+            'poxbot.discord.interaction.id': str(interaction.id),
+            'poxbot.discord.guild.id': (
+                str(interaction.guild_id) if interaction.guild_id is not None else None
+            ),
+            'poxbot.discord.channel.id': (
+                str(interaction.channel_id)
+                if interaction.channel_id is not None
+                else None
+            ),
+            'poxbot.discord.locale': interaction.locale.value,
+        }
+
+        async with metrics.span_async(
+            'discord.command.execute',
+            **attributes,
+        ):
+            await super()._call(interaction)

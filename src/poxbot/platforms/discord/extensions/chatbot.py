@@ -3,8 +3,9 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import re
-from collections import deque
-from datetime import datetime, timedelta
+from collections import OrderedDict, deque
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from typing import Any
 
 from discord import (
@@ -15,12 +16,12 @@ from discord import (
 )
 from discord.abc import Messageable
 from discord.ext import commands
-from pytz import UTC
 
 from ....application import PoxBot
 from ....persistence.models.guild_settings_v2 import GuildConfigV2
 from ....services.ai import LLMManager
 from ....shared.utils.embed import EmbedFactory
+from ....shared.utils.keyed_lock import KeyedLockPool
 
 
 class ChatbotCog(commands.Cog):
@@ -48,16 +49,22 @@ class ChatbotCog(commands.Cog):
             api_key=api_key_str,
         )
 
-        self.history: dict[int, deque[dict[str, Any]]] = {}
+        self.history: OrderedDict[int, deque[dict[str, Any]]] = OrderedDict()
         self.history_limit = 25
+        self.history_channel_limit = 256
+        self.history_ttl_seconds = 86_400.0
+        self._history_last_access: dict[int, float] = {}
 
         # ------------------------------------------------------------------
         # Runtime state
         # ------------------------------------------------------------------
 
-        self.cooldowns: dict[int, datetime] = {}
-        self.cooldown_seconds = timedelta(seconds=8)
-        self.locks: dict[int, asyncio.Lock] = {}
+        self.cooldowns: OrderedDict[int, float] = OrderedDict()
+        self.cooldown_seconds = 8.0
+        self.cooldown_max_users = 10_000
+        self.cooldown_sweep_interval = 60.0
+        self._next_cooldown_sweep = 0.0
+        self.locks: KeyedLockPool[int] = KeyedLockPool()
 
         self.trigger_patterns = [
             re.compile(r"\b(pox|p0x38)('s)?(\s+bot|bot)?\b"),
@@ -163,10 +170,71 @@ class ChatbotCog(commands.Cog):
         if channel_id == 0:
             return
 
-        if channel_id not in self.history:
-            self.history[channel_id] = deque(
-                maxlen=self.history_limit,
-            )
+        now = asyncio.get_running_loop().time()
+        self._prune_history(now, protected=channel_id)
+
+        history = self.history.get(channel_id)
+        if history is None:
+            history = deque(maxlen=self.history_limit)
+            self.history[channel_id] = history
+        else:
+            self.history.move_to_end(channel_id)
+
+        self._history_last_access[channel_id] = now
+        self._prune_history(now, protected=channel_id)
+
+    def _prune_history(
+        self,
+        now: float,
+        *,
+        protected: int | None = None,
+    ) -> None:
+        expires_before = now - self.history_ttl_seconds
+
+        for channel_id in tuple(self.history):
+            if channel_id == protected or self.locks.is_active(channel_id):
+                continue
+
+            last_access = self._history_last_access.get(channel_id, 0.0)
+            if last_access <= expires_before:
+                self.history.pop(channel_id, None)
+                self._history_last_access.pop(channel_id, None)
+
+        while len(self.history) > self.history_channel_limit:
+            for channel_id in self.history:
+                if channel_id != protected and not self.locks.is_active(channel_id):
+                    self.history.pop(channel_id, None)
+                    self._history_last_access.pop(channel_id, None)
+                    break
+            else:
+                break
+
+    def _prune_cooldowns(self, now: float) -> None:
+        if (
+            len(self.cooldowns) <= self.cooldown_max_users
+            and now < self._next_cooldown_sweep
+        ):
+            return
+
+        self._next_cooldown_sweep = now + self.cooldown_sweep_interval
+        expires_before = now - self.cooldown_seconds
+
+        while self.cooldowns:
+            _, timestamp = next(iter(self.cooldowns.items()))
+            if timestamp > expires_before:
+                break
+            self.cooldowns.popitem(last=False)
+
+        while len(self.cooldowns) > self.cooldown_max_users:
+            self.cooldowns.popitem(last=False)
+
+    @asynccontextmanager
+    async def _hold_channel(self, channel_id: int) -> AsyncGenerator[None, None]:
+        try:
+            async with self.locks.hold(channel_id):
+                yield
+        finally:
+            self._prune_history(asyncio.get_running_loop().time())
 
     # ======================================================================
     # AI response
@@ -182,18 +250,18 @@ class ChatbotCog(commands.Cog):
         if not self.bot.user:
             raise RuntimeError('Bot user is not set')
 
-        now = datetime.now(UTC)
+        now = asyncio.get_running_loop().time()
+        self._prune_cooldowns(now)
 
         user_cd = self.cooldowns.get(message.author.id)
 
-        if user_cd:
-            elapsed = now - user_cd
-            cooldown_left = self.cooldown_seconds - elapsed
+        if user_cd is not None:
+            cooldown_left = self.cooldown_seconds - (now - user_cd)
 
-            if cooldown_left.total_seconds() > 0:
+            if cooldown_left > 0:
                 remaining = max(
                     1,
-                    round(cooldown_left.total_seconds()),
+                    round(cooldown_left),
                 )
 
                 with contextlib.suppress(Exception):
@@ -207,23 +275,9 @@ class ChatbotCog(commands.Cog):
 
                 return
 
-        if len(self.cooldowns) > 1000:
-            self.cooldowns = {
-                user_id: timestamp
-                for user_id, timestamp in self.cooldowns.items()
-                if now - timestamp < self.cooldown_seconds
-            }
-
-        lock = self.locks.setdefault(
-            message.channel.id,
-            asyncio.Lock(),
-        )
-
-        async with lock:
-            if message.channel.id not in self.history:
-                await self.populate_channel_cache(
-                    message.channel,
-                )
+        async with self._hold_channel(message.channel.id):
+            await self.populate_channel_cache(message.channel)
+            channel_history = self.history[message.channel.id]
 
             messages = [
                 {
@@ -239,23 +293,25 @@ class ChatbotCog(commands.Cog):
             is_duplicate = any(
                 h['content'] == current_msg_data['content']
                 and h['role'] == current_msg_data['role']
-                for h in self.history[message.channel.id]
+                for h in channel_history
             )
 
             if not is_duplicate:
-                self.history[message.channel.id].append(
+                channel_history.append(
                     current_msg_data,
                 )
 
             if include_history:
                 messages.extend(
-                    self._sanitize_history_item(data)
-                    for data in self.history[message.channel.id]
+                    self._sanitize_history_item(data) for data in channel_history
                 )
             else:
                 messages.append(current_msg_data)
 
-            self.cooldowns[message.author.id] = now
+            self.cooldowns[message.author.id] = asyncio.get_running_loop().time()
+            self.cooldowns.move_to_end(message.author.id)
+            while len(self.cooldowns) > self.cooldown_max_users:
+                self.cooldowns.popitem(last=False)
 
             output = ''
 
@@ -349,7 +405,7 @@ class ChatbotCog(commands.Cog):
                         allowed_mentions=AllowedMentions.none(),
                     )
 
-                self.history[message.channel.id].append(
+                channel_history.append(
                     self._sanitize_history_item(
                         {
                             'role': 'assistant',
@@ -483,6 +539,7 @@ class ChatbotCog(commands.Cog):
         # Remove cached history for this server.
         for channel_id in channel_ids:
             self.history.pop(channel_id, None)
+            self._history_last_access.pop(channel_id, None)
 
         await interaction.response.send_message(
             'Cleared AI conversation history.',
