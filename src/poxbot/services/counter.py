@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from contextlib import suppress
+from contextlib import nullcontext, suppress
 from typing import TYPE_CHECKING, Any
 
 from discord import Guild
@@ -74,35 +74,125 @@ class CounterManager:
 
     async def sync_to_database(self) -> None:
         metrics_db = self.bot.database.metrics
-        if metrics_db is None:
+
+        if metrics_db is None or not self._counters:
             return
-        async with self._lock:
+
+        telemetry = getattr(self.bot, 'metrics', None)
+
+        flush_context = (
+            telemetry.span_async('counter.flush')
+            if telemetry is not None
+            else nullcontext()
+        )
+
+        async with flush_context as flush_span, self._lock:
             snapshot = self._counters.copy()
-            counts: dict[tuple[ObjectType, str], tuple[int, int]] = {}
-            for key, amount in snapshot.items():
-                event, sep, suffix = key.partition(':')
-                if not sep or event not in ('interactions', 'messages') or amount <= 0:
-                    continue
-                category, typed, target = suffix.partition(':')
-                kind = ObjectType.GUILD if event == 'messages' else ObjectType.UNKNOWN
-                if typed and category.upper() in ObjectType.__members__:
-                    kind = ObjectType[category.upper()]
-                else:
-                    target = suffix
-                identity = kind, target
-                messages, interactions = counts.get(identity, (0, 0))
-                if event == 'messages':
-                    messages += amount
-                else:
-                    interactions += amount
-                counts[identity] = messages, interactions
+
+            if not snapshot:
+                return
+
+            aggregation_context = (
+                telemetry.span('counter.aggregate')
+                if telemetry is not None
+                else nullcontext()
+            )
+
+            counts: dict[
+                tuple[ObjectType, str],
+                tuple[int, int],
+            ] = {}
+
+            with aggregation_context as aggregation_span:
+                for key, amount in snapshot.items():
+                    event, sep, suffix = key.partition(':')
+
+                    if (
+                        not sep
+                        or event not in ('interactions', 'messages')
+                        or amount <= 0
+                    ):
+                        continue
+
+                    category, typed, target = suffix.partition(':')
+
+                    kind = (
+                        ObjectType.GUILD if event == 'messages' else ObjectType.UNKNOWN
+                    )
+
+                    if typed and category.upper() in ObjectType.__members__:
+                        kind = ObjectType[category.upper()]
+                    else:
+                        target = suffix
+
+                    identity = (kind, target)
+                    messages, interactions = counts.get(
+                        identity,
+                        (0, 0),
+                    )
+
+                    if event == 'messages':
+                        messages += amount
+                    else:
+                        interactions += amount
+
+                    counts[identity] = messages, interactions
+
+                if aggregation_span is not None:
+                    aggregation_span.set_attribute(
+                        'poxbot.counter.target_count',
+                        len(counts),
+                    )
+
+                    aggregation_span.set_attribute(
+                        'poxbot.counter.event_count',
+                        sum(snapshot.values()),
+                    )
+
+            if flush_span is not None:
+                flush_span.set_attribute(
+                    'poxbot.counter.pending_keys',
+                    len(snapshot),
+                )
+
+                flush_span.set_attribute(
+                    'poxbot.counter.target_count',
+                    len(counts),
+                )
+
             if counts:
-                await metrics_db.increment_many(counts)
-            # Acknowledge only the snapshot after commit. New events stay pending.
+                persist_context = (
+                    telemetry.span_async(
+                        'counter.persist',
+                        **{
+                            'poxbot.counter.target_count': len(counts),
+                        },
+                    )
+                    if telemetry is not None
+                    else nullcontext()
+                )
+
+                async with persist_context:
+                    await metrics_db.increment_many(counts)
+
+            # Acknowledge only after successful persistence.
+            # New events stay pending.
             for key, amount in snapshot.items():
                 self._counters[key] -= amount
+
                 if not self._counters[key]:
                     del self._counters[key]
+
+            if flush_span is not None:
+                flush_span.set_attribute(
+                    'poxbot.counter.flushed_keys',
+                    len(snapshot),
+                )
+
+                flush_span.set_attribute(
+                    'poxbot.counter.remaining_keys',
+                    len(self._counters),
+                )
 
     async def load_async(self) -> None:
         if not self.db_sync_loop.is_running():

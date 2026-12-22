@@ -140,6 +140,12 @@ class ChatbotCog(commands.Cog):
             'content': role_content,
         }
 
+    def _trace_span(self, name: str, **attributes):
+        if self.bot.metrics is None:
+            return contextlib.nullcontext()
+
+        return self.bot.metrics.span_async(name, **attributes)
+
     def _sanitize_history_item(
         self,
         item: Any,
@@ -247,6 +253,31 @@ class ChatbotCog(commands.Cog):
         model: str,
         include_history: bool = False,
     ) -> None:
+        async with self._trace_span(
+            'chatbot.respond',
+            **{
+                'poxbot.chatbot.provider': provider,
+                'poxbot.chatbot.model': model,
+                'poxbot.chatbot.history_enabled': include_history,
+                'poxbot.chatbot.input_length': len(message.content),
+                'poxbot.chatbot.attachment_count': len(message.attachments),
+                'poxbot.chatbot.source': ('guild' if message.guild else 'dm'),
+            },
+        ):
+            await self._respond(
+                message,
+                provider,
+                model,
+                include_history,
+            )
+
+    async def _respond(
+        self,
+        message: Message,
+        provider: str,
+        model: str,
+        include_history: bool = False,
+    ) -> None:
         if not self.bot.user:
             raise RuntimeError('Bot user is not set')
 
@@ -277,6 +308,10 @@ class ChatbotCog(commands.Cog):
 
         async with self._hold_channel(message.channel.id):
             await self.populate_channel_cache(message.channel)
+
+            async with self._trace_span('chatbot.history.populate'):
+                await self.populate_channel_cache(message.channel)
+
             channel_history = self.history[message.channel.id]
 
             messages = [
@@ -286,9 +321,10 @@ class ChatbotCog(commands.Cog):
                 },
             ]
 
-            current_msg_data = self._sanitize_history_item(
-                await self.format_discord_message(message),
-            )
+            async with self._trace_span('chatbot.message.format'):
+                current_msg_data = self._sanitize_history_item(
+                    await self.format_discord_message(message),
+                )
 
             is_duplicate = any(
                 h['content'] == current_msg_data['content']
@@ -371,39 +407,45 @@ class ChatbotCog(commands.Cog):
                 is_reply = output.startswith('[REPLY]')
                 send_content = output[7:] if is_reply else output
 
-                if len(send_content) > 2000:
-                    chunks = [
-                        send_content[i : i + 2000]
-                        for i in range(
-                            0,
-                            len(send_content),
-                            2000,
+                chunk_count = max(1, (len(send_content) + 1999) // 2000)
+
+                async with self._trace_span(
+                    'chatbot.response.send',
+                    **{
+                        'poxbot.chatbot.response.length': len(send_content),
+                        'poxbot.chatbot.response.chunks': chunk_count,
+                        'poxbot.chatbot.response.is_reply': is_reply,
+                    },
+                ):
+                    if len(send_content) > 2000:
+                        chunks = [
+                            send_content[i : i + 2000]
+                            for i in range(0, len(send_content), 2000)
+                        ]
+
+                        for chunk in chunks:
+                            if is_reply:
+                                await message.reply(
+                                    chunk,
+                                    allowed_mentions=AllowedMentions.none(),
+                                )
+                            else:
+                                await message.channel.send(
+                                    chunk,
+                                    allowed_mentions=AllowedMentions.none(),
+                                )
+
+                    elif is_reply:
+                        await message.reply(
+                            send_content,
+                            allowed_mentions=AllowedMentions.none(),
                         )
-                    ]
 
-                    for chunk in chunks:
-                        if is_reply:
-                            await message.reply(
-                                chunk,
-                                allowed_mentions=AllowedMentions.none(),
-                            )
-                        else:
-                            await message.channel.send(
-                                chunk,
-                                allowed_mentions=AllowedMentions.none(),
-                            )
-
-                elif is_reply:
-                    await message.reply(
-                        send_content,
-                        allowed_mentions=AllowedMentions.none(),
-                    )
-
-                else:
-                    await message.channel.send(
-                        send_content,
-                        allowed_mentions=AllowedMentions.none(),
-                    )
+                    else:
+                        await message.channel.send(
+                            send_content,
+                            allowed_mentions=AllowedMentions.none(),
+                        )
 
                 channel_history.append(
                     self._sanitize_history_item(

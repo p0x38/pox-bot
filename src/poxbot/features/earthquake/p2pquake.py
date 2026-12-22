@@ -718,20 +718,66 @@ class P2PQuakeManager:
             ]
         )
 
-        async with session.get(
-            f'{self._base_url}/history',
-            params=params,
-        ) as response:
-            if response.status == 429:
-                raise P2PQuakeRateLimitError('P2PQuake API rate limit exceeded')
+        fetch_context = (
+            self._metrics.span_async(
+                'p2pquake.history.fetch',
+                **{
+                    'poxbot.p2pquake.event_codes': ','.join(
+                        str(code) for code in dict.fromkeys(codes)
+                    ),
+                    'poxbot.p2pquake.limit': limit,
+                    'poxbot.p2pquake.offset': offset,
+                },
+            )
+            if self._metrics is not None
+            else contextlib.nullcontext()
+        )
 
-            response.raise_for_status()
-            payload = await response.json()
+        async with fetch_context as fetch_span:
+            async with session.get(
+                f'{self._base_url}/history',
+                params=params,
+            ) as response:
+                if response.status == 429:
+                    raise P2PQuakeRateLimitError(
+                        'P2PQuake API rate limit exceeded',
+                    )
 
-        if not isinstance(payload, list):
-            raise P2PQuakeAPIError('Expected a JSON array from the history endpoint')
+                response.raise_for_status()
+                payload = await response.json()
 
-        return [EVENT_ADAPTER.validate_python(item) for item in payload]
+            if not isinstance(payload, list):
+                raise P2PQuakeAPIError(
+                    'Expected a JSON array from the history endpoint',
+                )
+
+            validation_context = (
+                self._metrics.span_async(
+                    'p2pquake.history.validate',
+                    **{
+                        'poxbot.p2pquake.validation.input_count': len(payload),
+                    },
+                )
+                if self._metrics is not None
+                else contextlib.nullcontext()
+            )
+
+            async with validation_context as validation_span:
+                events = [EVENT_ADAPTER.validate_python(item) for item in payload]
+
+                if validation_span is not None:
+                    validation_span.set_attribute(
+                        'poxbot.p2pquake.validation.output_count',
+                        len(events),
+                    )
+
+            if fetch_span is not None:
+                fetch_span.set_attribute(
+                    'poxbot.p2pquake.results_count',
+                    len(events),
+                )
+
+            return events
 
     async def get_latest_event(
         self,
