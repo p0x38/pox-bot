@@ -200,8 +200,16 @@ def test_text_phrase_uses_whole_word_boundaries():
 def test_policy_rules_can_be_bypassed_without_skipping_url_indicators():
     moderator = _moderator(
         [
-            _indicator('url_domain', 'evil.example.com'),
-            _indicator('text_phrase', 'claim your prize'),
+            _indicator(
+                'url_domain',
+                'evil.example.com',
+                indicator_id='blocked-domain',
+            ),
+            _indicator(
+                'text_phrase',
+                'claim your prize',
+                indicator_id='blocked-phrase',
+            ),
         ],
     )
 
