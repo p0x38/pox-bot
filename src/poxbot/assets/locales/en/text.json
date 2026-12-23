@@ -317,10 +317,12 @@
                 "title": "Message not shared"
             },
             "reasons": {
-                "attachment_read_failed": "An image attachment could not be inspected",
+                "attachment_not_inspected": "Audio and video attachments require manual review",
+            "attachment_read_failed": "An image attachment could not be inspected",
                 "attachment_size_limit": "Image attachments exceed moderation size limits",
                 "blocked_domain": "A blocked or malicious link was detected",
-                "discord_invite": "Discord invite links are not allowed",
+                "disallowed_content": "Disallowed or discriminatory language was detected",
+            "discord_invite": "Discord invite links are not allowed",
                 "giveaway_scam": "A known giveaway-scam indicator matched",
                 "image_decode_failed": "An image could not be inspected safely",
                 "image_not_supported": "An image format or dimensions could not be inspected safely",
@@ -328,7 +330,8 @@
                 "ip_logger": "An IP-logging link was detected",
                 "local_domain": "A locally blocked link was detected",
                 "mass_mention": "Mass mentions such as @everyone and @here are not allowed",
-                "profanity": "Profanity is not allowed",
+                "personal_information": "Potential personal information was detected",
+            "profanity": "Profanity is not allowed",
                 "unknown": "A blocked link was detected",
                 "url_shorteners": "A blocked URL shortener was detected"
             },

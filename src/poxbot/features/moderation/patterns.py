@@ -1,4 +1,3 @@
-
 import re
 
 _DISALLOWED_SLUR_VARIANTS = (

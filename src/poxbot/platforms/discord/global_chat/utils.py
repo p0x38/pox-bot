@@ -5,6 +5,9 @@ from collections.abc import Callable
 from time import perf_counter
 
 from poxbot.features.moderation.normalization import normalize_text
+from poxbot.features.moderation.patterns import (
+    SERVER_NAME_ABUSE_RE as _SERVER_NAME_ABUSE_RE,
+)
 
 CUSTOM_EMOJI_RE = re.compile(r'<a?:[a-zA-Z0-9_]{2,32}:\d{15,22}>')
 _EMOJI_BASE = r'[\U0001F300-\U0001F3FA\U0001F400-\U0001FAFF\u2600-\u27BF]'
@@ -25,17 +28,6 @@ EMOJI_SPAM_HISTORY_CLEANUP_SECONDS = 60
 CENSORED_SERVER_NAME = '[Censored Server]'
 CENSORED_USER_NAME = '[Censored User]'
 GLOBAL_CHAT_DISPATCH_CONCURRENCY = 5
-
-_SERVER_NAME_ABUSE_RE = re.compile(
-    r'(?<![a-z0-9])(?:'
-    r'n[\W_]*[e3][\W_]*g[\W_]*[a@4]'
-    r'|n[\W_]*[i1!|][\W_]*g[\W_]*[a@4]'
-    r'|n[\W_]*[e3][\W_]*g[\W_]*[a@4][\W_]*z[\W_]*[i1!|][\W_]*n[\W_]*[s5]'
-    r'|white[\W_]*monkey'
-    r'|black[\W_]*monkey'
-    r'|n[\W_]*\*{3,}'
-    r')(?![a-z0-9])',
-)
 
 EmojiMatch = tuple[int, int, str]
 

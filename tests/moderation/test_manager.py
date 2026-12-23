@@ -14,6 +14,7 @@ from poxbot.features.moderation import (
     ThreatCatalog,
 )
 from poxbot.features.moderation.manager import GlobalChatModerator as Moderator
+from poxbot.features.moderation.normalization import normalize_text
 from poxbot.persistence.models.pydantic.blacklisted_item import (
     BlacklistItem,
     BlacklistReason,
@@ -183,6 +184,45 @@ def test_text_phrase_is_normalized_and_unreviewed_match_goes_to_review():
     result = moderator.moderate_text('CLAIM\u200b your PRIZE now')
 
     assert result.action == ModerationAction.REVIEW
+
+
+def test_text_phrase_uses_whole_word_boundaries():
+    moderator = _moderator(
+        [
+            _indicator('text_phrase', 'safe'),
+        ],
+    )
+
+    assert moderator.moderate_text('safeguard').action == ModerationAction.ALLOW
+    assert moderator.moderate_text('This is safe!').action == ModerationAction.BLOCK
+
+
+def test_policy_rules_can_be_bypassed_without_skipping_url_indicators():
+    moderator = _moderator(
+        [
+            _indicator('url_domain', 'evil.example.com'),
+            _indicator('text_phrase', 'claim your prize'),
+        ],
+    )
+
+    assert (
+        moderator.moderate_text(
+            'claim your prize',
+            include_policy_rules=False,
+        ).action
+        == ModerationAction.ALLOW
+    )
+    assert (
+        moderator.moderate_text(
+            'https://evil.example.com',
+            include_policy_rules=False,
+        ).action
+        == ModerationAction.BLOCK
+    )
+
+
+def test_normalization_removes_all_unicode_format_characters():
+    assert normalize_text('te\u2060st') == 'test'
 
 
 def test_discord_invite_is_blocked():

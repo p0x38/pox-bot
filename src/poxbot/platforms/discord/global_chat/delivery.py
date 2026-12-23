@@ -312,69 +312,69 @@ class GlobalChatDelivery:
                 and original.author.id in config.global_chat.whitelisted_user_ids
             )
 
-            if not approved and not is_whitelisted:
-                moderation_result = await self.service.moderation.moderate_message(
-                    original,
-                    config=config,
-                )
+            moderation_result = await self.service.moderation.moderate_message(
+                original,
+                config=config,
+                whitelist_bypass=is_whitelisted,
+            )
 
-                if moderation_result.action != ModerationAction.ALLOW:
-                    self.service.record_counter(
-                        name='poxbot_global_chat_messages_total',
-                        description=(
-                            'Total count of messages sent to the global chat system'
+            if moderation_result.action != ModerationAction.ALLOW:
+                self.service.record_counter(
+                    name='poxbot_global_chat_messages_total',
+                    description=(
+                        'Total count of messages sent to the global chat system'
+                    ),
+                    labels={
+                        'status': 'filtered',
+                    },
+                )
+                self.logger.warning(
+                    'Held global chat message %s in guild %s for moderation: %s',
+                    original.id,
+                    original_guild.id,
+                    ', '.join(moderation_result.reason_codes),
+                )
+                if (
+                    moderation_result.action == ModerationAction.REVIEW
+                    and self.bot.database.guild
+                ):
+                    database = self.bot.database.guild
+                    await database.create_global_chat_moderation_case(
+                        message_id=original.id,
+                        guild_id=original_guild.id,
+                        channel_id=original.channel.id,
+                        author_id=original.author.id,
+                        reason_codes=list(moderation_result.reason_codes),
+                        message_fingerprint=(
+                            self.service.moderation._message_fingerprint(original)
                         ),
-                        labels={
-                            'status': 'filtered',
-                        },
                     )
-                    self.logger.warning(
-                        'Held global chat message %s in guild %s for moderation: %s',
-                        original.id,
-                        original_guild.id,
-                        ', '.join(moderation_result.reason_codes),
-                    )
-                    if (
-                        moderation_result.action == ModerationAction.REVIEW
-                        and self.bot.database.guild
-                    ):
-                        database = self.bot.database.guild
-                        await database.create_global_chat_moderation_case(
-                            message_id=original.id,
-                            guild_id=original_guild.id,
-                            channel_id=original.channel.id,
-                            author_id=original.author.id,
-                            reason_codes=list(moderation_result.reason_codes),
-                            message_fingerprint=(
-                                self.service.moderation._message_fingerprint(original)
-                            ),
-                        )
-                    await self.service.moderation._send_moderation_notice(
-                        original, moderation_result
-                    )
-                    await self.send_audit_log(
-                        original_guild.id,
-                        title='Global chat moderation',
-                        description=(
-                            'A message was held for review.'
-                            if moderation_result.action == ModerationAction.REVIEW
-                            else 'A message was blocked by moderation.'
+                await self.service.moderation._send_moderation_notice(
+                    original, moderation_result
+                )
+                await self.send_audit_log(
+                    original_guild.id,
+                    title='Global chat moderation',
+                    description=(
+                        'A message was held for review.'
+                        if moderation_result.action == ModerationAction.REVIEW
+                        else 'A message was blocked by moderation.'
+                    ),
+                    color=(
+                        Color.orange()
+                        if moderation_result.action == ModerationAction.REVIEW
+                        else Color.red()
+                    ),
+                    fields={
+                        'Author ID': str(original.author.id),
+                        'Message': original.jump_url,
+                        'Action': moderation_result.action.name,
+                        'Reasons': (
+                            ', '.join(moderation_result.reason_codes) or 'Unknown'
                         ),
-                        color=(
-                            Color.orange()
-                            if moderation_result.action == ModerationAction.REVIEW
-                            else Color.red()
-                        ),
-                        fields={
-                            'Author ID': str(original.author.id),
-                            'Message': original.jump_url,
-                            'Action': moderation_result.action.name,
-                            'Reasons': (
-                                ', '.join(moderation_result.reason_codes) or 'Unknown'
-                            ),
-                        },
-                    )
-                    return
+                    },
+                )
+                return
 
         profile = (
             await self.bot.database.user.get_full_profile(original.author.id)

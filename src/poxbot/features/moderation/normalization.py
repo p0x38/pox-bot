@@ -3,13 +3,16 @@ import re
 import unicodedata
 from urllib.parse import urlsplit
 
-_INVISIBLE_CHARACTERS = re.compile(r'[\u200b-\u200f\uFEFF\u202a-\u202e]')
 _TRAILING_URL_PUNCTUATION = '.,;:!?)]}>'
 
 
 def normalize_text(text: str) -> str:
-    normalized = unicodedata.normalize('NFKC', text)
-    normalized = _INVISIBLE_CHARACTERS.sub('', normalized).casefold()
+    normalized = unicodedata.normalize('NFKC', text).casefold()
+    normalized = ''.join(
+        character
+        for character in normalized
+        if unicodedata.category(character) != 'Cf'
+    )
     return re.sub(r'\s+', ' ', normalized).strip()
 
 

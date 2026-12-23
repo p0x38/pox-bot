@@ -316,10 +316,12 @@
                 "title": "メッセージは共有されませんでした"
             },
             "reasons": {
-                "attachment_read_failed": "画像添付ファイルを検査できませんでした",
+                "attachment_not_inspected": "音声・動画の添付ファイルは手動確認のため保留されます",
+            "attachment_read_failed": "画像添付ファイルを検査できませんでした",
                 "attachment_size_limit": "画像添付ファイルがモデレーションのサイズ制限を超えています",
                 "blocked_domain": "ブロック対象または悪意のあるリンクが検出されました",
-                "discord_invite": "Discord 招待リンクは許可されていません",
+                "disallowed_content": "禁止または差別的な表現が検出されました",
+            "discord_invite": "Discord 招待リンクは許可されていません",
                 "giveaway_scam": "既知のプレゼント詐欺の指標に一致しました",
                 "image_decode_failed": "画像を安全に検査できませんでした",
                 "image_not_supported": "画像の形式またはサイズを安全に検査できませんでした",
@@ -327,7 +329,8 @@
                 "ip_logger": "IP アドレスを記録するリンクが検出されました",
                 "local_domain": "サーバーでブロックされているリンクが検出されました",
                 "mass_mention": "@everyone や @here などの全体メンションは許可されていません",
-                "profanity": "不適切な言葉は許可されていません",
+                "personal_information": "個人情報の可能性がある情報が検出されました",
+            "profanity": "不適切な言葉は許可されていません",
                 "unknown": "ブロック対象のリンクが検出されました",
                 "url_shorteners": "ブロック対象の URL 短縮サービスが検出されました"
             },

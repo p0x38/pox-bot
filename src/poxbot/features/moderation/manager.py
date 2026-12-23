@@ -49,18 +49,32 @@ class GlobalChatModerator:
     ):
         self.url_extractor = url_extractor
         self.catalog = ThreatCatalog(schema_version=1)
+        self._text_phrase_patterns: dict[str, re.Pattern[str]] = {}
         self.legacy_domains = self._get_legacy_malicious_domains(
             blacklisted_domains or set(),
         )
 
     def load_catalog(self, raw_data: Any) -> None:
-        self.catalog = ThreatCatalog.model_validate(raw_data)
+        catalog = ThreatCatalog.model_validate(raw_data)
+        self.catalog = catalog
+        self._text_phrase_patterns = {
+            indicator.id: re.compile(
+                rf'(?<!\w){re.escape(indicator.value)}(?!\w)',
+            )
+            for indicator in catalog.indicators
+            if indicator.type == 'text_phrase'
+        }
 
-    def moderate_text(self, text: str) -> ModerationResult:
+    def moderate_text(
+        self,
+        text: str,
+        *,
+        include_policy_rules: bool = True,
+    ) -> ModerationResult:
         normalized = normalize_text(text)
         evidence: list[ModerationEvidence] = []
 
-        if _BROADCAST_MENTION_PATTERN.search(normalized):
+        if include_policy_rules and _BROADCAST_MENTION_PATTERN.search(normalized):
             evidence.append(
                 ModerationEvidence(
                     reason_code=ModerationReason.MASS_MENTION,
@@ -68,7 +82,7 @@ class GlobalChatModerator:
                 ),
             )
 
-        if _INVITE_PATTERN.search(normalized):
+        if include_policy_rules and _INVITE_PATTERN.search(normalized):
             evidence.append(
                 ModerationEvidence(
                     reason_code=ModerationReason.DISCORD_INVITE,
@@ -76,12 +90,13 @@ class GlobalChatModerator:
                 ),
             )
 
-        evidence.extend(
-            self._evidence(phrase, 'text_phrase')
-            for phrase in self._active_indicators('text_phrase')
-            if phrase.value in normalized
-        )
+        if include_policy_rules:
+            for phrase in self._active_indicators('text_phrase'):
+                pattern = self._text_phrase_patterns.get(phrase.id)
+                if pattern is not None and pattern.search(normalized):
+                    evidence.append(self._evidence(phrase, 'text_phrase'))
 
+        url_indicators = self._active_indicators('url_domain')
         extracted_urls = self.url_extractor.find_urls(
             normalized,
             only_unique=True,
@@ -107,7 +122,7 @@ class GlobalChatModerator:
 
             evidence.extend(
                 self._evidence(indicator, 'url_domain')
-                for indicator in self._active_indicators('url_domain')
+                for indicator in url_indicators
                 if domain_matches(hostname, indicator.value)
             )
 

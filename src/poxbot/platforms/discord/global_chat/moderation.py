@@ -19,9 +19,16 @@ from discord import (
 )
 
 from ....features.moderation import GlobalChatModerator
+from ....features.moderation.global_chat_filter import (
+    FilterAction as ContentFilterAction,
+    GlobalChatContentFilter,
+    extract_message_text,
+)
+from ....features.moderation.patterns import DISALLOWED_CONTENT_RE
 from ....features.moderation.manager import MAX_IMAGE_BYTES, MAX_TOTAL_IMAGE_BYTES
 from ....features.moderation.models import (
     ModerationAction,
+    ModerationEvidence,
     ModerationReason,
     ModerationResult,
     combine_results,
@@ -49,6 +56,9 @@ class GlobalChatModeration:
         self.moderator = GlobalChatModerator(
             url_extractor=bot.resources.url_extractor,
             blacklisted_domains=self.blacklisted_domains,
+        )
+        self.content_filter = GlobalChatContentFilter(
+            blocked_patterns=(DISALLOWED_CONTENT_RE,),
         )
 
     def load_catalog(self, threat_data: dict) -> None:
@@ -148,13 +158,81 @@ class GlobalChatModeration:
             {'categories': combined},
         )
 
+    def _moderate_content(self, text: str) -> ModerationResult:
+        result = self.content_filter.inspect(text)
+        if not result.findings:
+            return ModerationResult.allow()
+
+        reason_map = {
+            'blocked_term': (
+                ModerationReason.DISALLOWED_CONTENT,
+                'Disallowed language was detected in the message',
+            ),
+            'ip_address': (
+                ModerationReason.PERSONAL_INFORMATION,
+                'Potential personal information was detected in the message',
+            ),
+            'email_address': (
+                ModerationReason.PERSONAL_INFORMATION,
+                'Potential personal information was detected in the message',
+            ),
+            'possible_phone_number': (
+                ModerationReason.PERSONAL_INFORMATION,
+                'Potential personal information was detected in the message',
+            ),
+            'possible_coordinates': (
+                ModerationReason.PERSONAL_INFORMATION,
+                'Potential personal information was detected in the message',
+            ),
+            'blocked_domain': (
+                ModerationReason.BLOCKED_DOMAIN,
+                'A blocked domain was detected in the message',
+            ),
+        }
+        evidence: list[ModerationEvidence] = []
+        for finding in result.findings:
+            reason_code, description = reason_map.get(
+                finding.code,
+                (
+                    ModerationReason.INDICATOR_MATCH,
+                    'A content moderation indicator matched',
+                ),
+            )
+            evidence.append(
+                ModerationEvidence(
+                    reason_code=reason_code,
+                    description=description,
+                    match_type='content_filter',
+                    action=(
+                        ModerationAction.BLOCK
+                        if finding.action is ContentFilterAction.BLOCK
+                        else ModerationAction.REVIEW
+                    ),
+                ),
+            )
+
+        action = (
+            ModerationAction.BLOCK
+            if result.action is ContentFilterAction.BLOCK
+            else ModerationAction.REVIEW
+        )
+        return ModerationResult(action=action, evidence=tuple(evidence))
+
     async def moderate_message(
         self,
         message: Message,
         *,
         config: GuildConfigV2 | None = None,
+        whitelist_bypass: bool = False,
     ) -> ModerationResult:
-        text_result = self.moderator.moderate_text(message.content)
+        message_text = extract_message_text(message)
+        text_result = combine_results(
+            self.moderator.moderate_text(
+                message_text,
+                include_policy_rules=not whitelist_bypass,
+            ),
+            self._moderate_content(message_text),
+        )
         if config and config.filtering.enabled:
             sub_feats = config.filtering.filters
 
@@ -165,6 +243,7 @@ class GlobalChatModeration:
                 and profanity.enabled
                 and isinstance(profanity, ProfanityFilter)
                 and profanity.use_in_globalchat
+                and not whitelist_bypass
                 and message.guild
                 and self.bot.resources.profanity_filter.is_profane(
                     normalize_text(message.content),
@@ -228,14 +307,28 @@ class GlobalChatModeration:
                 ),
             )
 
+        uninspected_media = any(
+            attachment.content_type
+            and attachment.content_type.casefold().startswith(('audio/', 'video/'))
+            for attachment in message.attachments
+        )
+        media_result = (
+            ModerationResult.review(
+                ModerationReason.ATTACHMENT_NOT_INSPECTED,
+                'Audio and video attachments require manual review',
+            )
+            if uninspected_media
+            else ModerationResult.allow()
+        )
+
         if not image_data:
-            return text_result
+            return combine_results(text_result, media_result)
 
         image_result = await asyncio.to_thread(
             self.moderator.moderate_images,
             image_data,
         )
-        return combine_results(text_result, image_result)
+        return combine_results(text_result, image_result, media_result)
 
     def get_moderation_reason_labels(
         self,

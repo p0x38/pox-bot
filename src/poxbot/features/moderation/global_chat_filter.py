@@ -12,6 +12,8 @@ from urllib.parse import urlsplit
 
 import discord
 
+from .normalization import normalize_domain
+
 
 class FilterAction(StrEnum):
     ALLOW = "allow"
@@ -31,7 +33,7 @@ class ModerationResult:
     action: FilterAction
     reason_codes: tuple[str, ...]
     findings: tuple[ModerationFinding, ...]
-    message_fingerprint: str
+    message_fingerprint: str | None
 
 
 _URL_PATTERN = re.compile(
@@ -43,9 +45,10 @@ _IPV4_PATTERN = re.compile(
 )
 
 _IPV6_PATTERN = re.compile(
-    r"(?<![0-9a-f:])"
-    r"(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}"
-    r"(?![0-9a-f:])",
+    r"(?<![\w:])"
+    r"(?=[0-9a-f:]*:[0-9a-f:]*:)"
+    r"[0-9a-f:]{2,39}"
+    r"(?![\w:])",
     re.IGNORECASE,
 )
 
@@ -60,9 +63,9 @@ _EMAIL_PATTERN = re.compile(
 
 _PHONE_PATTERN = re.compile(
     r"(?<!\w)"
-    r"(?:\+\d{1,3}[\s.-]?)?"
-    r"(?:\(?\d{2,4}\)?[\s.-])"
-    r"\d{2,4}[\s.-]\d{3,4}"
+    r"(?:\+\d{1,3}[\s.\-ー－‐−–—]?)?"
+    r"(?:\(?\d{2,4}\)?[\s.\-ー－‐−–—])"
+    r"\d{2,4}[\s.\-ー－‐−–—]\d{3,4}"
     r"(?!\w)"
 )
 
@@ -92,8 +95,8 @@ def _normalize_domain(value: str) -> str:
     value = value.strip().casefold().removeprefix("*.")
 
     try:
-        return value.rstrip(".").encode("idna").decode("ascii")
-    except UnicodeError:
+        return normalize_domain(value)
+    except ValueError:
         return ""
 
 
@@ -144,7 +147,7 @@ def _find_blocked_domains(
         return found
 
     for match in _URL_PATTERN.finditer(content):
-        candidate = match.group().rstrip(",.!?;:)")
+        candidate = match.group().rstrip(",.!?;:)]}>\"'")
 
         if candidate.startswith("www."):
             candidate = f"https://{candidate}"
@@ -191,22 +194,30 @@ class GlobalChatContentFilter:
     def __init__(
         self,
         *,
-        fingerprint_key: bytes,
+        fingerprint_key: bytes | None = None,
         blocked_terms: Iterable[str] = (),
         blocked_domains: Iterable[str] = (),
+        blocked_patterns: Iterable[re.Pattern[str]] = (),
     ) -> None:
-        if len(fingerprint_key) < 32:
+        if fingerprint_key is not None and len(fingerprint_key) < 32:
             raise ValueError("Fingerprint key must be at least 32 bytes")
 
         self._fingerprint_key = fingerprint_key
         self._blocked_terms = _compile_terms(blocked_terms)
-        self._blocked_domains = frozenset(
-            domain
-            for value in blocked_domains
-            if (domain := _normalize_domain(value))
-        )
+        self._blocked_patterns = tuple(blocked_patterns)
 
-    def _fingerprint(self, content: str) -> str:
+        normalized_domains: set[str] = set()
+        for value in blocked_domains:
+            domain = _normalize_domain(value)
+            if not domain:
+                raise ValueError(f"Invalid blocked domain: {value!r}")
+            normalized_domains.add(domain)
+        self._blocked_domains = frozenset(normalized_domains)
+
+    def _fingerprint(self, content: str) -> str | None:
+        if self._fingerprint_key is None:
+            return None
+
         return hmac.new(
             self._fingerprint_key,
             content.encode("utf-8"),
@@ -233,8 +244,8 @@ class GlobalChatContentFilter:
                 )
 
         blocked_term_count = sum(
-            bool(pattern.search(normalized))
-            for pattern in self._blocked_terms
+            sum(1 for _ in pattern.finditer(normalized))
+            for pattern in (*self._blocked_terms, *self._blocked_patterns)
         )
 
         add(
@@ -314,11 +325,19 @@ def extract_message_text(message: discord.Message) -> str:
         parts.append(message.content)
 
     for embed in message.embeds:
-        parts.extend(value for value in (
-            embed.title,
-            embed.description,
-            embed.url,
-        ) if isinstance(value, str) and value)
+        author_name = getattr(getattr(embed, "author", None), "name", None)
+        footer_text = getattr(getattr(embed, "footer", None), "text", None)
+        parts.extend(
+            value
+            for value in (
+                embed.title,
+                embed.description,
+                embed.url,
+                author_name,
+                footer_text,
+            )
+            if isinstance(value, str) and value
+        )
 
         for field in embed.fields:
             if field.name:
@@ -333,5 +352,19 @@ def extract_message_text(message: discord.Message) -> str:
 
         if attachment.description:
             parts.append(attachment.description)
+
+    for sticker in message.stickers:
+        if sticker.name:
+            parts.append(sticker.name)
+
+    poll = getattr(message, "poll", None)
+    question = getattr(getattr(poll, "question", None), "text", None)
+    if isinstance(question, str) and question:
+        parts.append(question)
+
+    for answer in getattr(poll, "answers", ()) or ():
+        answer_text = getattr(answer, "text", None)
+        if isinstance(answer_text, str) and answer_text:
+            parts.append(answer_text)
 
     return "\n".join(parts)
