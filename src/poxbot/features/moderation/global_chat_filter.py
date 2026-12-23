@@ -63,9 +63,9 @@ _EMAIL_PATTERN = re.compile(
 
 _PHONE_PATTERN = re.compile(
     r"(?<!\w)"
-    r"(?:\+\d{1,3}[\s.\-ー－‐−–—]?)?"
-    r"(?:\(?\d{2,4}\)?[\s.\-ー－‐−–—])"
-    r"\d{2,4}[\s.\-ー－‐−–—]\d{3,4}"
+    r"(?:\+\d{1,3}[\s.\-ー－‐−–—]?)?"  # ruff: ignore[ambiguous-unicode-character-string]
+    r"(?:\(?\d{2,4}\)?[\s.\-ー－‐−–—])"  # ruff: ignore[ambiguous-unicode-character-string]
+    r"\d{2,4}[\s.\-ー－‐−–—]\d{3,4}"  # ruff: ignore[ambiguous-unicode-character-string]
     r"(?!\w)"
 )
 
@@ -353,9 +353,7 @@ def extract_message_text(message: discord.Message) -> str:
         if attachment.description:
             parts.append(attachment.description)
 
-    for sticker in message.stickers:
-        if sticker.name:
-            parts.append(sticker.name)
+    parts.extend(sticker.name for sticker in message.stickers if sticker.name)
 
     poll = getattr(message, "poll", None)
     question = getattr(getattr(poll, "question", None), "text", None)
