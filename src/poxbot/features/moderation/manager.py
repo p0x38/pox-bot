@@ -1,6 +1,7 @@
 import hashlib
 import io
 import re
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -46,8 +47,11 @@ class GlobalChatModerator:
         self,
         url_extractor: URLExtract,
         blacklisted_domains: set[BlacklistItem] | None = None,
+        *,
+        clock: Callable[[], datetime] | None = None,
     ):
         self.url_extractor = url_extractor
+        self._clock = clock if clock is not None else lambda: datetime.now(UTC)
         self.catalog = ThreatCatalog(schema_version=1)
         self._text_phrase_patterns: dict[str, re.Pattern[str]] = {}
         self.legacy_domains = self._get_legacy_malicious_domains(
@@ -208,7 +212,7 @@ class GlobalChatModerator:
         return hashlib.sha256(data).hexdigest(), phash
 
     def _active_indicators(self, indicator_type: str) -> list[ThreatIndicator]:
-        now = datetime.now(UTC)
+        now = self._clock()
         return [
             indicator
             for indicator in self.catalog.indicators

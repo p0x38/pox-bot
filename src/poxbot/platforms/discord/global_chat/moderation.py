@@ -42,7 +42,15 @@ if TYPE_CHECKING:
 
 
 class GlobalChatModeration:
-    def __init__(self, bot: PoxBot, logger):
+    def __init__(
+        self,
+        bot: PoxBot,
+        logger,
+        *,
+        moderator: GlobalChatModerator | None = None,
+        content_filter: GlobalChatContentFilter | None = None,
+        attachment_read_timeout: float = 10.0,
+    ):
         self.bot = bot
         self.logger = logger
 
@@ -53,13 +61,21 @@ class GlobalChatModeration:
         }
         self.blacklisted_domains = bot.constants.blacklisted_domains
 
-        self.moderator = GlobalChatModerator(
-            url_extractor=bot.resources.url_extractor,
-            blacklisted_domains=self.blacklisted_domains,
+        if moderator is None:
+            self.moderator = GlobalChatModerator(
+                url_extractor=bot.resources.url_extractor,
+                blacklisted_domains=self.blacklisted_domains,
+            )
+        else:
+            self.moderator = moderator
+        self.content_filter = (
+            content_filter
+            if content_filter is not None
+            else GlobalChatContentFilter(blocked_patterns=(DISALLOWED_CONTENT_RE,))
         )
-        self.content_filter = GlobalChatContentFilter(
-            blocked_patterns=(DISALLOWED_CONTENT_RE,),
-        )
+        if attachment_read_timeout <= 0:
+            raise ValueError('Attachment read timeout must be positive')
+        self.attachment_read_timeout = attachment_read_timeout
 
     def load_catalog(self, threat_data: dict) -> None:
         self.moderator.load_catalog(threat_data)
@@ -263,7 +279,7 @@ class GlobalChatModeration:
         image_data: list[bytes] = []
         total_size = 0
         try:
-            async with asyncio.timeout(10):
+            async with asyncio.timeout(self.attachment_read_timeout):
                 for attachment in message.attachments:
                     if (
                         not attachment.content_type

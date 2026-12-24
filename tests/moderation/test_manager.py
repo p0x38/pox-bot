@@ -1,6 +1,8 @@
 import hashlib
 import io
 import json
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -48,8 +50,12 @@ def _indicator(
     }
 
 
-def _moderator(indicators: list[dict] | None = None) -> GlobalChatModerator:
-    moderator = GlobalChatModerator(URLExtract())
+def _moderator(
+    indicators: list[dict] | None = None,
+    *,
+    clock: Callable[[], datetime] | None = None,
+) -> GlobalChatModerator:
+    moderator = GlobalChatModerator(URLExtract(), clock=clock)
     moderator.load_catalog(
         {
             'schema_version': 1,
@@ -333,12 +339,34 @@ def test_catalog_rejects_unreviewed_confirmed_indicator():
         _moderator([raw_indicator])
 
 
+def test_indicator_expiry_uses_injected_clock_at_the_exact_boundary():
+    now = datetime(2026, 12, 24, tzinfo=UTC)
+    expires_at = now + timedelta(hours=1)
+    indicator = _indicator('url_domain', 'evil.example.com')
+    indicator['expires_at'] = expires_at.isoformat()
+
+    active_moderator = _moderator([indicator], clock=lambda: now)
+    expired_moderator = _moderator([indicator], clock=lambda: expires_at)
+
+    assert (
+        active_moderator.moderate_text('https://evil.example.com').action
+        == ModerationAction.BLOCK
+    )
+    assert (
+        expired_moderator.moderate_text('https://evil.example.com').action
+        == ModerationAction.ALLOW
+    )
+
+
 def test_expired_indicator_does_not_match():
     indicator = _indicator('url_domain', 'evil.example.com')
     indicator['created_at'] = '2026-10-08T00:00:00Z'
     indicator['reviewed_at'] = '2026-10-08T00:00:00Z'
     indicator['expires_at'] = '2026-10-08T12:00:00Z'
-    moderator = _moderator([indicator])
+    moderator = _moderator(
+        [indicator],
+        clock=lambda: datetime(2026, 10, 9, tzinfo=UTC),
+    )
 
     result = moderator.moderate_text('https://evil.example.com')
 
