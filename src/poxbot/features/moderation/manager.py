@@ -94,13 +94,14 @@ class GlobalChatModerator:
                 ),
             )
 
+        now = self._clock()
         if include_policy_rules:
-            for phrase in self._active_indicators('text_phrase'):
+            for phrase in self._active_indicators('text_phrase', now=now):
                 pattern = self._text_phrase_patterns.get(phrase.id)
                 if pattern is not None and pattern.search(normalized):
                     evidence.append(self._evidence(phrase, 'text_phrase'))
 
-        url_indicators = self._active_indicators('url_domain')
+        url_indicators = self._active_indicators('url_domain', now=now)
         extracted_urls = self.url_extractor.find_urls(
             normalized,
             only_unique=True,
@@ -134,7 +135,7 @@ class GlobalChatModerator:
 
     def moderate_images(self, image_data: list[bytes]) -> ModerationResult:
         evidence: list[ModerationEvidence] = []
-        indicators = self._active_indicators('image_hash')
+        indicators = self._active_indicators('image_hash', now=self._clock())
 
         for data in image_data:
             if len(data) > MAX_IMAGE_BYTES:
@@ -211,8 +212,14 @@ class GlobalChatModerator:
         phash = f'{int("".join("1" if bit else "0" for bit in bits.flat), 2):016x}'
         return hashlib.sha256(data).hexdigest(), phash
 
-    def _active_indicators(self, indicator_type: str) -> list[ThreatIndicator]:
-        now = self._clock()
+    def _active_indicators(
+        self,
+        indicator_type: str,
+        *,
+        now: datetime | None = None,
+    ) -> list[ThreatIndicator]:
+        if now is None:
+            now = self._clock()
         return [
             indicator
             for indicator in self.catalog.indicators

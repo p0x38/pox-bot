@@ -339,6 +339,31 @@ def test_catalog_rejects_unreviewed_confirmed_indicator():
         _moderator([raw_indicator])
 
 
+def test_text_moderation_uses_one_clock_snapshot_for_all_indicators():
+    now = datetime(2026, 12, 24, tzinfo=UTC)
+    expires_at = now + timedelta(hours=1)
+    calls = 0
+
+    def clock() -> datetime:
+        nonlocal calls
+        calls += 1
+        return now if calls == 1 else expires_at
+
+    indicators = [
+        _indicator('text_phrase', 'claim your prize', indicator_id='phrase'),
+        _indicator('url_domain', 'evil.example.com', indicator_id='domain'),
+    ]
+    moderator = _moderator(indicators, clock=clock)
+
+    result = moderator.moderate_text(
+        'claim your prize at https://evil.example.com',
+    )
+
+    assert result.action is ModerationAction.BLOCK
+    assert len(result.evidence) == 2
+    assert calls == 1
+
+
 def test_indicator_expiry_uses_injected_clock_at_the_exact_boundary():
     now = datetime(2026, 12, 24, tzinfo=UTC)
     expires_at = now + timedelta(hours=1)
