@@ -21,10 +21,11 @@ from discord import (
 from ....features.moderation import GlobalChatModerator
 from ....features.moderation.global_chat_filter import (
     FilterAction as ContentFilterAction,
+)
+from ....features.moderation.global_chat_filter import (
     GlobalChatContentFilter,
     extract_message_text,
 )
-from ....features.moderation.patterns import DISALLOWED_CONTENT_RE
 from ....features.moderation.manager import MAX_IMAGE_BYTES, MAX_TOTAL_IMAGE_BYTES
 from ....features.moderation.models import (
     ModerationAction,
@@ -34,6 +35,7 @@ from ....features.moderation.models import (
     combine_results,
 )
 from ....features.moderation.normalization import normalize_text
+from ....features.moderation.patterns import DISALLOWED_CONTENT_RE
 from ....persistence.models.guild_settings_v2 import GuildConfigV2, ProfanityFilter
 from ....persistence.models.pydantic.blacklisted_item import BlacklistItem
 

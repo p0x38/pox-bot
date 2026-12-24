@@ -9,9 +9,7 @@ _TRAILING_URL_PUNCTUATION = '.,;:!?)]}>'
 def normalize_text(text: str) -> str:
     normalized = unicodedata.normalize('NFKC', text).casefold()
     normalized = ''.join(
-        character
-        for character in normalized
-        if unicodedata.category(character) != 'Cf'
+        character for character in normalized if unicodedata.category(character) != 'Cf'
     )
     return re.sub(r'\s+', ' ', normalized).strip()
 

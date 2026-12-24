@@ -143,9 +143,7 @@ def test_undecodable_image_attachments_are_held_for_manual_review():
 def test_slow_attachment_reads_use_the_injected_timeout():
     moderation = _moderation(attachment_read_timeout=0.001)
     result = _run_moderation(
-        attachments=(
-            _Attachment(content_type='image/png', data=b'', delay=0.05),
-        ),
+        attachments=(_Attachment(content_type='image/png', data=b'', delay=0.05),),
         moderation=moderation,
     )
 

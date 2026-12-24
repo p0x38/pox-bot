@@ -16,9 +16,9 @@ from .normalization import normalize_domain
 
 
 class FilterAction(StrEnum):
-    ALLOW = "allow"
-    REVIEW = "review"
-    BLOCK = "block"
+    ALLOW = 'allow'
+    REVIEW = 'review'
+    BLOCK = 'block'
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,68 +36,62 @@ class ModerationResult:
     message_fingerprint: str | None
 
 
-_URL_PATTERN = re.compile(
-    r"(?i)(?:https?://|www\.)[^\s<>{}\[\]]+"
-)
+_URL_PATTERN = re.compile(r'(?i)(?:https?://|www\.)[^\s<>{}\[\]]+')
 
-_IPV4_PATTERN = re.compile(
-    r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])"
-)
+_IPV4_PATTERN = re.compile(r'(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])')
 
 _IPV6_PATTERN = re.compile(
-    r"(?<![\w:])"
-    r"(?=[0-9a-f:]*:[0-9a-f:]*:)"
-    r"[0-9a-f:]{2,39}"
-    r"(?![\w:])",
+    r'(?<![\w:])'
+    r'(?=[0-9a-f:]*:[0-9a-f:]*:)'
+    r'[0-9a-f:]{2,39}'
+    r'(?![\w:])',
     re.IGNORECASE,
 )
 
 _EMAIL_PATTERN = re.compile(
-    r"(?<![\w.+-])"
+    r'(?<![\w.+-])'
     r"[a-z0-9.!#$%&'*+/=?^_`{|}~-]+"
-    r"@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
-    r"(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+"
-    r"(?![\w.-])",
+    r'@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?'
+    r'(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+'
+    r'(?![\w.-])',
     re.IGNORECASE,
 )
 
 _PHONE_PATTERN = re.compile(
-    r"(?<!\w)"
-    r"(?:\+\d{1,3}[\s.\-ー－‐−–—]?)?"  # ruff: ignore[ambiguous-unicode-character-string]
-    r"(?:\(?\d{2,4}\)?[\s.\-ー－‐−–—])"  # ruff: ignore[ambiguous-unicode-character-string]
-    r"\d{2,4}[\s.\-ー－‐−–—]\d{3,4}"  # ruff: ignore[ambiguous-unicode-character-string]
-    r"(?!\w)"
+    r'(?<!\w)'
+    r'(?:\+\d{1,3}[\s.\-ー－‐−–—]?)?'  # ruff: ignore[ambiguous-unicode-character-string]
+    r'(?:\(?\d{2,4}\)?[\s.\-ー－‐−–—])'  # ruff: ignore[ambiguous-unicode-character-string]
+    r'\d{2,4}[\s.\-ー－‐−–—]\d{3,4}'  # ruff: ignore[ambiguous-unicode-character-string]
+    r'(?!\w)'
 )
 
 _COORDINATE_PATTERN = re.compile(
-    r"(?<![\d.])"
-    r"(-?\d{1,3}\.\d{3,})"
-    r"\s*,\s*"
-    r"(-?\d{1,3}\.\d{3,})"
-    r"(?![\d.])"
+    r'(?<![\d.])'
+    r'(-?\d{1,3}\.\d{3,})'
+    r'\s*,\s*'
+    r'(-?\d{1,3}\.\d{3,})'
+    r'(?![\d.])'
 )
 
 
 def normalize_for_matching(value: str) -> str:
     """Normalize text for detection without changing the displayed message."""
-    normalized = unicodedata.normalize("NFKC", value).casefold()
+    normalized = unicodedata.normalize('NFKC', value).casefold()
 
-    normalized = "".join(
-        character
-        for character in normalized
-        if unicodedata.category(character) != "Cf"
+    normalized = ''.join(
+        character for character in normalized if unicodedata.category(character) != 'Cf'
     )
 
-    return " ".join(normalized.split())
+    return ' '.join(normalized.split())
 
 
 def _normalize_domain(value: str) -> str:
-    value = value.strip().casefold().removeprefix("*.")
+    value = value.strip().casefold().removeprefix('*.')
 
     try:
         return normalize_domain(value)
     except ValueError:
-        return ""
+        return ''
 
 
 def _compile_terms(terms: Iterable[str]) -> tuple[re.Pattern[str], ...]:
@@ -111,7 +105,7 @@ def _compile_terms(terms: Iterable[str]) -> tuple[re.Pattern[str], ...]:
 
         patterns.append(
             re.compile(
-                rf"(?<!\w){re.escape(normalized)}(?!\w)",
+                rf'(?<!\w){re.escape(normalized)}(?!\w)',
             ),
         )
 
@@ -147,10 +141,10 @@ def _find_blocked_domains(
         return found
 
     for match in _URL_PATTERN.finditer(content):
-        candidate = match.group().rstrip(",.!?;:)]}>\"'")
+        candidate = match.group().rstrip(',.!?;:)]}>"\'')
 
-        if candidate.startswith("www."):
-            candidate = f"https://{candidate}"
+        if candidate.startswith('www.'):
+            candidate = f'https://{candidate}'
 
         try:
             hostname = urlsplit(candidate).hostname
@@ -163,8 +157,7 @@ def _find_blocked_domains(
         hostname = _normalize_domain(hostname)
 
         if any(
-            hostname == blocked
-            or hostname.endswith(f".{blocked}")
+            hostname == blocked or hostname.endswith(f'.{blocked}')
             for blocked in blocked_domains
         ):
             found.add(hostname)
@@ -200,7 +193,7 @@ class GlobalChatContentFilter:
         blocked_patterns: Iterable[re.Pattern[str]] = (),
     ) -> None:
         if fingerprint_key is not None and len(fingerprint_key) < 32:
-            raise ValueError("Fingerprint key must be at least 32 bytes")
+            raise ValueError('Fingerprint key must be at least 32 bytes')
 
         self._fingerprint_key = fingerprint_key
         self._blocked_terms = _compile_terms(blocked_terms)
@@ -210,7 +203,7 @@ class GlobalChatContentFilter:
         for value in blocked_domains:
             domain = _normalize_domain(value)
             if not domain:
-                raise ValueError(f"Invalid blocked domain: {value!r}")
+                raise ValueError(f'Invalid blocked domain: {value!r}')
             normalized_domains.add(domain)
         self._blocked_domains = frozenset(normalized_domains)
 
@@ -220,7 +213,7 @@ class GlobalChatContentFilter:
 
         return hmac.new(
             self._fingerprint_key,
-            content.encode("utf-8"),
+            content.encode('utf-8'),
             hashlib.sha256,
         ).hexdigest()
 
@@ -249,25 +242,25 @@ class GlobalChatContentFilter:
         )
 
         add(
-            "blocked_term",
+            'blocked_term',
             FilterAction.BLOCK,
             blocked_term_count,
         )
 
         add(
-            "ip_address",
+            'ip_address',
             FilterAction.BLOCK,
             len(_find_valid_ips(normalized)),
         )
 
         add(
-            "email_address",
+            'email_address',
             FilterAction.BLOCK,
             len(_EMAIL_PATTERN.findall(normalized)),
         )
 
         add(
-            "blocked_domain",
+            'blocked_domain',
             FilterAction.BLOCK,
             len(
                 _find_blocked_domains(
@@ -278,34 +271,29 @@ class GlobalChatContentFilter:
         )
 
         add(
-            "possible_phone_number",
+            'possible_phone_number',
             FilterAction.REVIEW,
             sum(
                 1
                 for match in _PHONE_PATTERN.findall(normalized)
-                if 9 <= len(re.sub(r"\D", "", match)) <= 15
+                if 9 <= len(re.sub(r'\D', '', match)) <= 15
             ),
         )
 
         add(
-            "possible_coordinates",
+            'possible_coordinates',
             FilterAction.REVIEW,
             _find_coordinates(normalized),
         )
 
-        if any(
-            finding.action is FilterAction.BLOCK
-            for finding in findings
-        ):
+        if any(finding.action is FilterAction.BLOCK for finding in findings):
             action = FilterAction.BLOCK
         elif findings:
             action = FilterAction.REVIEW
         else:
             action = FilterAction.ALLOW
 
-        reason_codes = tuple(
-            dict.fromkeys(finding.code for finding in findings)
-        )
+        reason_codes = tuple(dict.fromkeys(finding.code for finding in findings))
 
         fingerprint = self._fingerprint(normalized)
 
@@ -325,8 +313,8 @@ def extract_message_text(message: discord.Message) -> str:
         parts.append(message.content)
 
     for embed in message.embeds:
-        author_name = getattr(getattr(embed, "author", None), "name", None)
-        footer_text = getattr(getattr(embed, "footer", None), "text", None)
+        author_name = getattr(getattr(embed, 'author', None), 'name', None)
+        footer_text = getattr(getattr(embed, 'footer', None), 'text', None)
         parts.extend(
             value
             for value in (
@@ -355,14 +343,14 @@ def extract_message_text(message: discord.Message) -> str:
 
     parts.extend(sticker.name for sticker in message.stickers if sticker.name)
 
-    poll = getattr(message, "poll", None)
-    question = getattr(getattr(poll, "question", None), "text", None)
+    poll = getattr(message, 'poll', None)
+    question = getattr(getattr(poll, 'question', None), 'text', None)
     if isinstance(question, str) and question:
         parts.append(question)
 
-    for answer in getattr(poll, "answers", ()) or ():
-        answer_text = getattr(answer, "text", None)
+    for answer in getattr(poll, 'answers', ()) or ():
+        answer_text = getattr(answer, 'text', None)
         if isinstance(answer_text, str) and answer_text:
             parts.append(answer_text)
 
-    return "\n".join(parts)
+    return '\n'.join(parts)
